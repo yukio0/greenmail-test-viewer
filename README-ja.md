@@ -35,7 +35,7 @@ Gradle（`build.gradle`）：
 
 ```groovy
 dependencies {
-  testImplementation 'io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.0'
+  testImplementation 'io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.1'
 }
 ```
 
@@ -43,7 +43,7 @@ Gradle の Kotlin DSL（`build.gradle.kts`）：
 
 ```kotlin
 dependencies {
-  testImplementation("io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.0")
+  testImplementation("io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.1")
 }
 ```
 
@@ -53,7 +53,7 @@ Maven（`pom.xml`）：
 <dependency>
   <groupId>io.github.yukio0</groupId>
   <artifactId>greenmail-test-viewer-junit-jupiter</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <scope>test</scope>
 </dependency>
 ```
@@ -90,7 +90,7 @@ class SignupMailTest {
 
 ### 4. ビューアを開く
 
-プロジェクトのルートのフォルダでビューアを起動します。起動したフォルダから下にある全モジュールの記録を見つけ、<http://127.0.0.1:3080/> に表示します。数秒おきに新しい記録を探すので、開いたままテストを実行できます。
+プロジェクトのルートのフォルダでビューアを起動します。起動したフォルダから下にある全モジュールの記録を見つけ、<http://127.0.0.1:3080/> に表示します。数秒おきに新しい記録を探すので、開いたままテストを実行できます。ビューアの起動中に初めて記録を書いたモジュールは、表示されるまで最大 30 秒かかります。
 
 #### Gradle の場合
 
@@ -100,7 +100,7 @@ class SignupMailTest {
 
 ```groovy
 plugins {
-  id 'io.github.yukio0.greenmail-test-viewer' version '0.1.0'
+  id 'io.github.yukio0.greenmail-test-viewer' version '0.1.1'
 }
 ```
 
@@ -108,7 +108,7 @@ plugins {
 
 ```kotlin
 plugins {
-  id("io.github.yukio0.greenmail-test-viewer") version "0.1.0"
+  id("io.github.yukio0.greenmail-test-viewer") version "0.1.1"
 }
 ```
 
@@ -141,7 +141,7 @@ exec-maven-plugin で起動します。ルートのプロジェクトの `pom.xm
         <dependency>
           <groupId>io.github.yukio0</groupId>
           <artifactId>greenmail-test-viewer</artifactId>
-          <version>0.1.0</version>
+          <version>0.1.1</version>
         </dependency>
       </dependencies>
     </plugin>

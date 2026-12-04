@@ -50,7 +50,7 @@ Gradle (`build.gradle`):
 
 ```groovy
 dependencies {
-  testImplementation 'io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.0'
+  testImplementation 'io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.1'
 }
 ```
 
@@ -58,7 +58,7 @@ Gradle Kotlin DSL (`build.gradle.kts`):
 
 ```kotlin
 dependencies {
-  testImplementation("io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.0")
+  testImplementation("io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.1")
 }
 ```
 
@@ -68,7 +68,7 @@ Maven (`pom.xml`):
 <dependency>
   <groupId>io.github.yukio0</groupId>
   <artifactId>greenmail-test-viewer-junit-jupiter</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <scope>test</scope>
 </dependency>
 ```
@@ -112,7 +112,8 @@ Run the tests as usual. The records are written to `build/greenmail-test-viewer/
 
 Start the viewer in the root directory of your project. It finds the records of all modules below
 the directory where it starts, and shows them at <http://127.0.0.1:3080/>. It checks for new records
-every few seconds, so you can keep it open while you run tests.
+every few seconds, so you can keep it open while you run tests. A module that writes records for the
+first time while the viewer runs can take up to 30 seconds to appear.
 
 #### With Gradle
 
@@ -123,7 +124,7 @@ with the same version as the extension.
 
 ```groovy
 plugins {
-  id 'io.github.yukio0.greenmail-test-viewer' version '0.1.0'
+  id 'io.github.yukio0.greenmail-test-viewer' version '0.1.1'
 }
 ```
 
@@ -131,7 +132,7 @@ plugins {
 
 ```kotlin
 plugins {
-  id("io.github.yukio0.greenmail-test-viewer") version "0.1.0"
+  id("io.github.yukio0.greenmail-test-viewer") version "0.1.1"
 }
 ```
 
@@ -169,7 +170,7 @@ the viewer as its dependency, at the same version as the extension:
         <dependency>
           <groupId>io.github.yukio0</groupId>
           <artifactId>greenmail-test-viewer</artifactId>
-          <version>0.1.0</version>
+          <version>0.1.1</version>
         </dependency>
       </dependencies>
     </plugin>

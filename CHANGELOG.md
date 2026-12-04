@@ -2,6 +2,31 @@
 
 The notable changes in each version of GreenMail Test Viewer.
 
+## 0.1.1 - 2026-12-04
+
+### Extension
+
+- Records the emails that are deleted from GreenMail during a test, for example by
+  `purgeEmailFromAllMailboxes()` or by the code under test reading them over POP3 or IMAP. Before,
+  only the emails still in GreenMail at the end of the test were recorded.
+- After recording stopped during a test, a later JUnit execution in the same JVM no longer
+  records the emails of the same GreenMail instance as `(Ambiguous)`.
+- Fixed a garbled word in the message logged when an old run directory is kept because it contains
+  other files.
+
+### Viewer
+
+- Downloaded attachments and `.eml` files whose names start with a name that Windows reserves and
+  have several extensions, such as `NUL.tar.gz`, get a `_` in front, like `NUL.txt` already did.
+- Choosing a run that does not have the selected test or class shows all messages, instead of an
+  empty list under the old selection. A link whose selection no longer exists also no longer keeps
+  it in the address.
+
+### Gradle plugin
+
+- Declares that it supports the configuration cache and Isolated Projects, which the Gradle Plugin
+  Portal shows.
+
 ## 0.1.0 - 2026-11-23
 
 The first release.

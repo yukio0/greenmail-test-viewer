@@ -2,7 +2,7 @@
 
 The notable changes in each version of GreenMail Test Viewer.
 
-## Unreleased
+## 0.1.1 - 2026-12-04
 
 ### Extension
 

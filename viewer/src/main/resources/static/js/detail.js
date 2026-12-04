@@ -1,5 +1,6 @@
 // The detail pane: the selected mail, or else the selected test or class.
 import { ApiError, MESSAGE_GONE, UnreachableError, api, download } from "./api.js";
+import { diffTab } from "./difftab.js";
 import { h, replace, sandboxedFrame } from "./dom.js";
 import {
   className,
@@ -20,6 +21,7 @@ export const TABS = [
   ["headers", "Headers"],
   ["raw", "Raw"],
   ["links", "Links"],
+  ["diff", "Diff"],
 ];
 
 const COPIED_MESSAGE_MS = 2000;
@@ -71,9 +73,36 @@ export function renderDetail(container, detail, view, handlers) {
   }
 }
 
-// Redraws only the information about the mail, keeping its body, tab and scroll positions.
+// Redraws only the information about the mail and its tabs, keeping its body and scroll positions.
 export function renderDetailMeta(container, message, view, handlers) {
   container.querySelector(".detail-info")?.replaceWith(info(container, message, view, handlers));
+  const tabFocused = container.querySelector('[role="tab"]:focus') != null;
+  container.querySelector(".detail-tabs")?.replaceWith(tabs(message, view, handlers));
+  if (tabFocused) {
+    container.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+  }
+}
+
+// Redraws only the Diff tab, keeping the focus on the control that had it. Returns false if the
+// tab is not shown.
+export function renderDiffTab(container, message, view, handlers) {
+  const shown = container.querySelector(".diff-tab");
+  if (shown == null) {
+    return false;
+  }
+  const focused = shown.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+  const scrollTop = shown.querySelector(".diff-scroll")?.scrollTop ?? 0;
+  const next = diffTab(message, view.diff, view.ignoreVolatile, handlers);
+  const sameMessage = next.dataset.other === shown.dataset.other;
+  shown.replaceWith(next);
+  const scroll = next.querySelector(".diff-scroll");
+  if (scroll != null && sameMessage) {
+    scroll.scrollTop = scrollTop;
+  }
+  if (focused != null) {
+    next.querySelector(`[data-focus="${focused}"]`)?.focus();
+  }
+  return true;
 }
 
 // The chosen tab if the mail has content for it, or else a body that the mail has.
@@ -100,6 +129,8 @@ function hasContent(message, tab) {
       return message.textBody != null;
     case "links":
       return message.links.length > 0;
+    case "diff":
+      return message.comparableRunCount > 0;
     default:
       return true;
   }
@@ -470,7 +501,11 @@ function tabs(message, view, handlers) {
           "aria-selected": String(active),
           "aria-controls": PANEL_ID,
           tabindex: active ? "0" : "-1",
-          title: hasContent(message, tab) ? null : "This message has nothing to show here.",
+          title: hasContent(message, tab)
+            ? null
+            : tab === "diff"
+              ? "No other run has messages to compare this one with."
+              : "This message has nothing to show here.",
           onClick: () => handlers.onTab(tab),
         },
         label,
@@ -503,6 +538,8 @@ function tabBody(message, view, handlers) {
       return raw(message);
     case "links":
       return linksView(message);
+    case "diff":
+      return diffTab(message, view.diff, view.ignoreVolatile, handlers);
     default:
       return h(
         "div",

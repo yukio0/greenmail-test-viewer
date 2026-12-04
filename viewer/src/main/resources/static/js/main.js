@@ -2,7 +2,7 @@
 // changes. The records are checked every few seconds, and the selection is kept in the hash of the
 // URL.
 import { ApiError, UnreachableError, api } from "./api.js";
-import { availableTab, renderDetail, renderDetailMeta } from "./detail.js";
+import { availableTab, renderDetail, renderDetailMeta, renderDiffTab } from "./detail.js";
 import { h, replace } from "./dom.js";
 import { formatDateTime, toErrorMessage } from "./format.js";
 import { focusCard, renderList, scrollToNew } from "./list.js";
@@ -55,6 +55,12 @@ const state = {
   tab: "html",
   previewMode: "desktop",
   moreDetails: false,
+  // The Diff tab: the mails of other runs that the selected mail can be compared with, and the
+  // chosen one.
+  diff: noDiff(null),
+  // The mail to compare with from the URL, chosen once the mails to compare with are loaded.
+  pendingCompare: null,
+  ignoreVolatile: true,
 };
 
 const elements = {
@@ -83,7 +89,7 @@ const elements = {
 
 const drawn = { runs: "", tree: "", messages: "", problems: "", runInfo: "", searched: "" };
 // Responses to requests that newer ones replaced are dropped.
-const requests = { refresh: 0, messages: 0, detail: 0 };
+const requests = { refresh: 0, messages: 0, detail: 0, diff: 0 };
 let listError = null;
 // The list that could not be loaded, which the next check of the records loads again.
 let failedList = null;
@@ -295,6 +301,7 @@ async function showMore() {
 
 async function selectMessage(id, push) {
   state.messageId = id;
+  state.pendingCompare = null;
   state.newIds.delete(id);
   saveUrl(push);
   drawList(true);
@@ -304,6 +311,7 @@ async function selectMessage(id, push) {
   const detail = await loadDetail(id);
   if (request === requests.detail) {
     showDetail(detail);
+    await loadDiff();
   }
 }
 
@@ -345,21 +353,35 @@ async function loadDetail(id) {
     if (error instanceof ApiError && error.status === 404) {
       return { status: "gone" };
     }
-    const retry = error instanceof UnreachableError || (error instanceof ApiError && error.status === 503);
-    return { status: "error", error: toErrorMessage(error), retry };
+    return { status: "error", error: toErrorMessage(error), retry: canRetry(error) };
   }
+}
+
+function canRetry(error) {
+  return error instanceof UnreachableError || (error instanceof ApiError && error.status === 503);
 }
 
 function showDetail(detail) {
   state.detail = detail;
   if (detail.status === "loaded") {
     state.tab = availableTab(detail.message, state.preferredTab);
+    // A link to a comparison that the mail no longer has shows the mail.
+    if (state.tab !== "diff" && state.pendingCompare != null) {
+      state.pendingCompare = null;
+      saveUrl(false);
+    }
   }
   drawDetail();
   keepSelectionInList();
 }
 
+// Loads the selected mail again, and the mails to compare it with, which a new run may add to.
 async function checkDetail() {
+  await checkMessage();
+  await loadDiff(true);
+}
+
+async function checkMessage() {
   const id = state.messageId;
   if (id == null) {
     return;
@@ -384,6 +406,127 @@ async function checkDetail() {
   showDetail(detail);
 }
 
+function noDiff(messageId) {
+  return {
+    messageId,
+    status: "none",
+    counterparts: null,
+    error: null,
+    retry: false,
+    runId: null,
+    otherId: null,
+    other: { status: "none" },
+  };
+}
+
+// Loads the mails that the selected mail can be compared with while the Diff tab is shown, and the
+// chosen one. Once loaded, they are loaded again only when forced, such as when the records change.
+async function loadDiff(force = false) {
+  const id = state.messageId;
+  if (id == null || state.tab !== "diff" || state.detail.status !== "loaded") {
+    return;
+  }
+  const sameMessage = state.diff.messageId === id;
+  if (sameMessage && state.diff.status !== "none" && !force) {
+    return;
+  }
+  const request = ++requests.diff;
+  if (!sameMessage) {
+    state.diff = { ...noDiff(id), status: "loading" };
+    drawDiff();
+  }
+  let counterparts;
+  try {
+    counterparts = await api.counterparts(id);
+  } catch (error) {
+    if (request !== requests.diff) {
+      return;
+    }
+    // A deleted mail shows as gone in its detail. A comparison already shown stays until the viewer
+    // can be reached again.
+    if ((error instanceof ApiError && error.status === 404) || (state.diff.status === "loaded" && canRetry(error))) {
+      return;
+    }
+    state.diff = { ...noDiff(id), status: "error", error: toErrorMessage(error), retry: canRetry(error) };
+    drawDiff();
+    return;
+  }
+  if (request !== requests.diff) {
+    return;
+  }
+  const previous = state.diff;
+  const [runId, otherId] = chooseCompared(counterparts, previous);
+  // A mail never changes, so one that was loaded is kept.
+  const keepOther =
+    otherId === previous.otherId && (previous.other.status === "loaded" || previous.other.status === "gone");
+  state.diff = {
+    messageId: id,
+    status: "loaded",
+    counterparts,
+    error: null,
+    retry: false,
+    runId,
+    otherId,
+    other: keepOther ? previous.other : { status: otherId == null ? "none" : "loading" },
+  };
+  saveUrl(false);
+  const unchanged =
+    keepOther &&
+    previous.status === "loaded" &&
+    previous.runId === runId &&
+    JSON.stringify([previous.counterparts.runs, previous.counterparts.comparable]) ===
+      JSON.stringify([counterparts.runs, counterparts.comparable]);
+  if (!unchanged) {
+    drawDiff();
+  }
+  if (!keepOther && otherId != null) {
+    await loadCompared(otherId, request);
+  }
+}
+
+// The mail from the URL, else the one chosen before, else the one that the viewer suggests.
+function chooseCompared(counterparts, previous) {
+  const runOf = (messageId) =>
+    counterparts.runs.find((run) => run.messages.some((message) => message.id === messageId));
+  const pending = state.pendingCompare;
+  state.pendingCompare = null;
+  for (const messageId of [pending, previous.otherId]) {
+    const run = messageId == null ? null : runOf(messageId);
+    if (run != null) {
+      return [run.id, messageId];
+    }
+  }
+  const run =
+    counterparts.runs.find((found) => found.id === counterparts.suggestedRun) ?? counterparts.runs[0];
+  return run == null ? [null, null] : [run.id, run.suggested];
+}
+
+async function selectCompared(runId, otherId) {
+  const request = ++requests.diff;
+  state.diff = { ...state.diff, runId, otherId, other: { status: "loading" } };
+  saveUrl(false);
+  drawDiff();
+  await loadCompared(otherId, request);
+}
+
+async function loadCompared(id, request) {
+  const other = await loadDetail(id);
+  if (request !== requests.diff || state.diff.otherId !== id) {
+    return;
+  }
+  state.diff = { ...state.diff, other };
+  drawDiff();
+}
+
+function drawDiff() {
+  if (state.detail.status !== "loaded" || state.tab !== "diff") {
+    return;
+  }
+  if (!renderDiffTab(elements.detail, state.detail.message, detailView(), detailHandlers)) {
+    drawDetail();
+  }
+}
+
 // The content of the mail, to detect whether it changed; not its metadata, such as the result of
 // its test.
 function mailContent(message) {
@@ -405,6 +548,11 @@ function applyUrl() {
   state.pendingTest = params.get("test");
   state.awaitingTree = true;
   state.failedOnly = params.get("failed") === "1";
+  // A link to a comparison opens the Diff tab.
+  state.pendingCompare = params.get("compare");
+  if (state.pendingCompare != null) {
+    state.preferredTab = "diff";
+  }
   const messageId = params.get("message");
   if (messageId !== state.messageId) {
     state.messageId = messageId;
@@ -429,6 +577,12 @@ function saveUrl(push) {
   }
   if (state.messageId != null) {
     params.set("message", state.messageId);
+  }
+  const compare =
+    state.pendingCompare ??
+    (state.tab === "diff" && state.diff.messageId === state.messageId ? state.diff.otherId : null);
+  if (state.messageId != null && compare != null) {
+    params.set("compare", compare);
   }
   if (state.failedOnly) {
     params.set("failed", "1");
@@ -583,7 +737,23 @@ const detailHandlers = {
   onTab: (tab) => {
     state.preferredTab = tab;
     state.tab = tab;
+    state.pendingCompare = null;
     drawDetail();
+    saveUrl(false);
+    loadDiff().catch(showFailure);
+  },
+  onCompareRun: (runId) => {
+    const run = state.diff.counterparts?.runs.find((found) => found.id === runId);
+    if (run != null) {
+      selectCompared(run.id, run.suggested).catch(showFailure);
+    }
+  },
+  onCompareMessage: (messageId) => {
+    selectCompared(state.diff.runId, messageId).catch(showFailure);
+  },
+  onIgnoreVolatile: (ignore) => {
+    state.ignoreVolatile = ignore;
+    drawDiff();
   },
   onPreviewMode: (mode) => {
     state.previewMode = mode;
@@ -614,6 +784,8 @@ function detailView() {
     tab: state.tab,
     previewMode: state.previewMode,
     moreDetails: state.moreDetails,
+    diff: state.diff,
+    ignoreVolatile: state.ignoreVolatile,
     node: none ? findNode(state.tree, state.selection) : null,
     searched: none ? searchedFolders() : null,
   };
@@ -791,6 +963,10 @@ async function poll() {
         list: failedList != null,
         detail: () => state.detail.status === "error" && state.detail.retry === true,
       });
+      const diff = state.diff;
+      if ((diff.status === "error" && diff.retry) || (diff.other.status === "error" && diff.other.retry)) {
+        await loadDiff(true);
+      }
     }
   } catch (error) {
     if (error instanceof ApiError) {

@@ -25,8 +25,9 @@ import java.util.regex.Pattern;
 
 /**
  * The JSON API under {@code /api/}: status, runs, tree, the mail list and each mail with its raw
- * source and attachments. Responses come from the current {@link Snapshot}, and the {@code .eml}
- * file is read again for each request, so the API returns 404 for an email that has been deleted.
+ * source, attachments and the mails of other runs to compare it with. Responses come from the
+ * current {@link Snapshot}, and the {@code .eml} file is read again for each request, so the API
+ * returns 404 for an email that has been deleted.
  */
 final class ApiHandler implements HttpHandler {
 
@@ -211,6 +212,15 @@ final class ApiHandler implements HttpHandler {
       Http.sendError(exchange, 404, MESSAGE_GONE);
       return;
     }
+    Run run = snapshot.runOfMail(mail.id());
+    if (path.size() == 2 && path.get(1).equals("counterparts")) {
+      Http.sendJson(
+          exchange,
+          200,
+          JsonViews.counterparts(
+              snapshot, Counterparts.of(snapshot.sourceOfRun(run.id()), run, mail)));
+      return;
+    }
     byte[] eml;
     MimeMessage message;
     try {
@@ -223,7 +233,6 @@ final class ApiHandler implements HttpHandler {
       Http.sendError(exchange, cannotReadStatus(e), cannotRead(e));
       return;
     }
-    Run run = snapshot.runOfMail(mail.id());
     if (path.size() == 1) {
       Http.sendJson(
           exchange, 200, views.mailDetail(mail, message, snapshot.sourceOfRun(run.id()), run));

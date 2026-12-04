@@ -76,9 +76,13 @@ class KeyboardScreenTest extends ScreenTestBase {
     assertThat(tab("HTML Source")).hasAttribute("aria-selected", "true");
     assertThat(tab("HTML Source")).isFocused();
     page.keyboard().press("End");
-    assertThat(tab("Links")).hasAttribute("aria-selected", "true");
+    assertThat(tab("Diff")).hasAttribute("aria-selected", "true");
+    assertThat(tabPanel()).containsText("No other run to compare with");
+    assertThat(tab("Diff")).isFocused();
     page.keyboard().press("ArrowRight");
     assertThat(tab("HTML")).hasAttribute("aria-selected", "true");
+    page.keyboard().press("ArrowLeft");
+    assertThat(tab("Diff")).hasAttribute("aria-selected", "true");
     page.keyboard().press("ArrowLeft");
     assertThat(tab("Links")).hasAttribute("aria-selected", "true");
     assertThat(tabPanel()).containsText("https://example.com/invoices/42");

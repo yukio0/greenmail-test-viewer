@@ -209,6 +209,15 @@ of the selected test or class.
 
 To see a single run rather than the latest result of each test, choose it in **Run** at the top.
 
+To see what changed in an email since an earlier run, open its **Diff** tab. It compares the email
+with the one that the same test sent in the earlier run, or in a run that you choose in
+**Compare with**. When the test sent several emails, the one with the same subject and recipients
+is chosen, and **Message** chooses another. Each part of the email (the subject and addresses, the
+text, the HTML source, the attachments and the headers) shows the lines that changed, with the
+changed words marked. Headers that differ in every email, such as `Date`, `Message-ID` and
+`Received`, are left out unless you clear **Ignore headers that change every time**. Only the
+kept runs (`keep-runs`) can be compared.
+
 | Label | Meaning |
 | --- | --- |
 | `Earlier run` | The result is older than the latest run of the module, for example because the test did not run this time, or its class was disabled. Hover over it to see the date of that run. |

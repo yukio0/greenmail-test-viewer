@@ -4,6 +4,15 @@ The notable changes in each version of GreenMail Test Viewer.
 
 ## Unreleased
 
+### Viewer
+
+- The **Diff** tab compares an email with the email that the same test sent in another kept run:
+  the earlier run by default, or one chosen from a list. It shows what changed in the subject and
+  addresses, the text body, the HTML source, the attachments and the headers, and marks the words
+  that changed in each line. Headers that differ in every email, such as `Date` and `Message-ID`,
+  are left out unless you choose to see them. Emails sent outside the tests of a class are compared
+  with those of the same class.
+
 ## 0.1.1 - 2026-12-04
 
 ### Extension

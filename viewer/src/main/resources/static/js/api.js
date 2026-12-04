@@ -22,6 +22,7 @@ export const api = {
   tree: (run) => getJson("/api/tree" + query({ run })),
   messages: (params) => getJson("/api/messages" + query(params)),
   message: (id) => getJson(messageUrl(id)),
+  counterparts: (id) => getJson(`${messageUrl(id)}/counterparts`),
   attachmentText: (url) => getJson(url),
 };
 

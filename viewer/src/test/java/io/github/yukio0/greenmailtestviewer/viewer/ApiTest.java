@@ -711,6 +711,122 @@ class ApiTest {
   }
 
   @Test
+  void aMailCanBeComparedWithTheMailsThatTheSameTestSentInOtherRuns() throws Exception {
+    RecordFiles output = RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"));
+    RunFiles second = output.run("run2", "2026-11-01T11:00:00.000Z");
+    second.testMail(SIGNUP, "sendsWelcome", "Welcome reminder", "2026-11-01T11:00:01.000Z");
+    second.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T11:00:02.000Z");
+    second.test(SIGNUP, "sendsWelcome", "failed", "2026-11-01T11:00:03.000Z");
+    second.finish("2026-11-01T11:00:04.000Z");
+    RunFiles third = output.run("run3", "2026-11-01T12:00:00.000Z");
+    third.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T12:00:01.000Z");
+    third.test(SIGNUP, "sendsWelcome", "passed", "2026-11-01T12:00:02.000Z");
+    store.refresh(false);
+    String welcome = messageIn("run2", "Welcome").path("id").asText();
+
+    JsonNode counterparts = json("/api/messages/" + welcome + "/counterparts");
+
+    assertThat(counterparts.path("comparable").asBoolean()).isTrue();
+    JsonNode runs = counterparts.path("runs");
+    assertThat(runs)
+        .extracting(run ->
+            tuple(
+                run.path("startedAt").asText(),
+                run.path("earlier").asBoolean(),
+                run.path("finished").asBoolean(),
+                run.path("testResult").asText()))
+        .containsExactly(
+            tuple("2026-11-01T12:00:00.000Z", false, false, "passed"),
+            tuple("2026-11-01T10:00:00.000Z", true, true, "passed"));
+    assertThat(counterparts.path("suggestedRun").asText())
+        .isEqualTo(runs.get(1).path("id").asText());
+    assertThat(runs.get(1).path("suggested").asText())
+        .isEqualTo(messageIn("run1", "Welcome").path("id").asText());
+    assertThat(runs.get(1).path("messages"))
+        .extracting(message -> message.path("subject").asText())
+        .containsExactly("Welcome");
+    assertThat(runs.get(1).path("messages").get(0).path("to"))
+        .extracting(JsonNode::asText)
+        .containsExactly("receiver@example.com");
+    assertThat(json("/api/messages/" + welcome).path("comparableRunCount").asInt()).isEqualTo(2);
+
+    // The earliest run has only later ones, and suggests the mail with the same subject.
+    JsonNode fromFirst =
+        json("/api/messages/" + messageIn("run1", "Welcome").path("id").asText() + "/counterparts");
+    assertThat(fromFirst.path("runs"))
+        .extracting(run -> run.path("earlier").asBoolean())
+        .containsExactly(false, false);
+    JsonNode suggested = fromFirst.path("runs").get(1);
+    assertThat(fromFirst.path("suggestedRun").asText()).isEqualTo(suggested.path("id").asText());
+    assertThat(suggested.path("messages"))
+        .extracting(message -> message.path("subject").asText())
+        .containsExactly("Welcome reminder", "Welcome");
+    assertThat(suggested.path("suggested").asText()).isEqualTo(welcome);
+    assertThat(suggested.path("testResult").asText()).isEqualTo("failed");
+  }
+
+  @Test
+  void aMailOfOtherSubjectsIsSuggestedByItsPositionAmongTheMailsOfTheTest() throws Exception {
+    RunFiles first =
+        RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"))
+            .run("run2", "2026-11-01T11:00:00.000Z");
+    first.testMail(SIGNUP, "sendsCodes", "Code 1", "2026-11-01T11:00:01.000Z");
+    first.testMail(SIGNUP, "sendsCodes", "Code 2", "2026-11-01T11:00:02.000Z");
+    RunFiles second =
+        RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"))
+            .run("run3", "2026-11-01T12:00:00.000Z");
+    second.testMail(SIGNUP, "sendsCodes", "Code 3", "2026-11-01T12:00:01.000Z");
+    second.testMail(SIGNUP, "sendsCodes", "Code 4", "2026-11-01T12:00:02.000Z");
+    store.refresh(false);
+
+    JsonNode counterparts =
+        json("/api/messages/" + messageIn("run3", "Code 4").path("id").asText() + "/counterparts");
+
+    assertThat(counterparts.path("runs").get(0).path("suggested").asText())
+        .isEqualTo(messageIn("run2", "Code 2").path("id").asText());
+  }
+
+  @Test
+  void mailsSentOutsideTestsAreComparedWithThoseOfTheSameClass() throws Exception {
+    RecordFiles output = RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"));
+    output
+        .run("run2", "2026-11-01T11:00:00.000Z")
+        .outsideTestMail(SIGNUP, "Setup", "2026-11-01T11:00:01.000Z");
+    RunFiles third = output.run("run3", "2026-11-01T12:00:00.000Z");
+    third.outsideTestMail(SIGNUP, "Setup", "2026-11-01T12:00:01.000Z");
+    third.outsideTestMail("com.example.OtherTest", "Other setup", "2026-11-01T12:00:02.000Z");
+    store.refresh(false);
+    String setup = messageIn("run3", "Setup").path("id").asText();
+
+    JsonNode counterparts = json("/api/messages/" + setup + "/counterparts");
+
+    assertThat(counterparts.path("comparable").asBoolean()).isTrue();
+    assertThat(counterparts.path("runs")).hasSize(1);
+    JsonNode earlier = counterparts.path("runs").get(0);
+    assertThat(earlier.path("testResult").isNull()).isTrue();
+    assertThat(earlier.path("messages"))
+        .extracting(message -> message.path("subject").asText())
+        .containsExactly("Setup");
+  }
+
+  @Test
+  void mailsSentOutsideTestClassesCannotBeCompared() throws Exception {
+    RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"))
+        .run("run2", "2026-11-01T11:00:00.000Z")
+        .outsideClassMail("Outside", "2026-11-01T11:00:01.000Z");
+    store.refresh(false);
+    String outside = messageIn("run2", "Outside").path("id").asText();
+
+    JsonNode counterparts = json("/api/messages/" + outside + "/counterparts");
+
+    assertThat(counterparts.path("comparable").asBoolean()).isFalse();
+    assertThat(counterparts.path("runs")).isEmpty();
+    assertThat(counterparts.path("suggestedRun").isNull()).isTrue();
+    assertThat(json("/api/messages/" + outside).path("comparableRunCount").asInt()).isZero();
+    assertThat(get("/api/messages/unknown/counterparts").statusCode()).isEqualTo(404);
+  }
+
+  @Test
   void theRawMailIsTheEmlFileForDownloading() throws Exception {
     String id = message(INVOICE_SUBJECT).path("id").asText();
 
@@ -1089,6 +1205,21 @@ class ApiTest {
       }
     }
     throw new AssertionError("no message " + subject);
+  }
+
+  private JsonNode messageIn(String runName, String subject) throws Exception {
+    for (JsonNode run : json("/api/runs").path("modules").get(0).path("runs")) {
+      if (!runName.equals(run.path("name").asText())) {
+        continue;
+      }
+      for (JsonNode message :
+          json("/api/messages?run=" + encode(run.path("id").asText())).path("messages")) {
+        if (subject.equals(message.path("subject").asText())) {
+          return message;
+        }
+      }
+    }
+    throw new AssertionError("no message " + subject + " in " + runName);
   }
 
   private List<String> subjects(String path) throws Exception {

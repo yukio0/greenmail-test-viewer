@@ -197,6 +197,39 @@ class JsonViews {
     return longest;
   }
 
+  static Map<String, Object> counterparts(Snapshot snapshot, Counterparts counterparts) {
+    MailRecord mail = counterparts.mail();
+    boolean test = MailRecord.PHASE_TEST.equals(mail.phase());
+    Map<String, Object> json = new LinkedHashMap<>();
+    json.put("revision", snapshot.revision());
+    json.put("comparable", Counterparts.isComparable(mail));
+    Counterparts.RunMails suggested = counterparts.suggested();
+    json.put("suggestedRun", suggested == null ? null : suggested.run().id());
+    List<Object> runs = new ArrayList<>();
+    for (Counterparts.RunMails runMails : counterparts.runs()) {
+      Run run = runMails.run();
+      Map<String, Object> runJson = runRef(run);
+      runJson.put("finished", run.finishedAt() != null);
+      runJson.put("earlier", runMails.earlier());
+      TestResult result = test ? ResultView.resultOf(run, mail.test().uniqueId()) : null;
+      runJson.put("testResult", result == null ? null : result.result());
+      runJson.put("suggested", runMails.suggested().id());
+      List<Object> messages = new ArrayList<>();
+      for (MailRecord other : runMails.mails()) {
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("id", other.id());
+        message.put("subject", other.summary().subject());
+        message.put("to", other.summary().to());
+        message.put("capturedAt", text(other.capturedAt()));
+        messages.add(message);
+      }
+      runJson.put("messages", messages);
+      runs.add(runJson);
+    }
+    json.put("runs", runs);
+    return json;
+  }
+
   static Map<String, Object> textPreview(byte[] bytes, Charset charset) {
     Map<String, Object> json = new LinkedHashMap<>();
     json.put("text", new String(bytes, charset));
@@ -359,6 +392,7 @@ class JsonViews {
     json.put("testError", result == null ? null : result.error());
     json.put("module", moduleRef(source));
     json.put("run", run(run));
+    json.put("comparableRunCount", Counterparts.runCount(source, run, mail));
     json.put("headers", headers(message));
     json.put("rawUrl", ApiPaths.raw(mail.id()));
 

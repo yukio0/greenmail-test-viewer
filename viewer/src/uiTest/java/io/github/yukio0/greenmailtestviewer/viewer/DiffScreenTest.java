@@ -110,6 +110,27 @@ class DiffScreenTest extends ScreenTestBase {
     assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
   }
 
+  @Test
+  void aRunAddedWhileAnotherTabIsShownIsComparedWithWhenTheTabIsShownAgain() {
+    welcomeRun("run1", "10", "1111");
+    open();
+    page.locator("#run-select").selectOption(new SelectOption().setIndex(1));
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    assertThat(tabPanel()).containsText("No other run to compare with");
+    tab("Text").click();
+
+    welcomeRun("run2", "11", "2222");
+    readRecordsAgain();
+    // The tabs show that the records were checked.
+    assertThat(tab("Diff")).not().hasClass(Pattern.compile("no-content"));
+    tab("Diff").click();
+
+    assertThat(runSelect().locator("optgroup")).hasAttribute("label", "Later runs");
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("2222");
+    assertThat(section("Text").locator(".diff-line.added mark")).hasText("1111");
+  }
+
   private void welcomeRun(String name, String hour, String code) {
     String time = "2026-11-01T" + hour + ":00";
     RunFiles run = output.run(name, time + ":00.000Z");

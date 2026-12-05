@@ -90,6 +90,9 @@ const elements = {
 const drawn = { runs: "", tree: "", messages: "", problems: "", runInfo: "", searched: "" };
 // Responses to requests that newer ones replaced are dropped.
 const requests = { refresh: 0, messages: 0, detail: 0, diff: 0 };
+// How many times the records were checked for the selected mail. The mails to compare it with that
+// were asked for before the last check may be out of date.
+let recordChecks = 0;
 let listError = null;
 // The list that could not be loaded, which the next check of the records loads again.
 let failedList = null;
@@ -377,6 +380,7 @@ function showDetail(detail) {
 
 // Loads the selected mail again, and the mails to compare it with, which a new run may add to.
 async function checkDetail() {
+  recordChecks++;
   await checkMessage();
   await loadDiff(true);
 }
@@ -410,6 +414,8 @@ function noDiff(messageId) {
   return {
     messageId,
     status: "none",
+    // The value of recordChecks when the mails to compare with were asked for.
+    checks: null,
     counterparts: null,
     error: null,
     retry: false,
@@ -420,19 +426,25 @@ function noDiff(messageId) {
 }
 
 // Loads the mails that the selected mail can be compared with while the Diff tab is shown, and the
-// chosen one. Once loaded, they are loaded again only when forced, such as when the records change.
+// chosen one. They are loaded again when forced, such as when the records change, and when the tab is
+// shown after they could not be loaded or after the records were checked while another tab was shown.
 async function loadDiff(force = false) {
   const id = state.messageId;
   if (id == null || state.tab !== "diff" || state.detail.status !== "loaded") {
     return;
   }
   const sameMessage = state.diff.messageId === id;
-  if (sameMessage && state.diff.status !== "none" && !force) {
+  const current =
+    sameMessage &&
+    (state.diff.status === "loading" || state.diff.status === "loaded") &&
+    state.diff.checks === recordChecks;
+  if (current && !force) {
     return;
   }
   const request = ++requests.diff;
+  const checks = recordChecks;
   if (!sameMessage) {
-    state.diff = { ...noDiff(id), status: "loading" };
+    state.diff = { ...noDiff(id), status: "loading", checks };
     drawDiff();
   }
   let counterparts;
@@ -462,6 +474,7 @@ async function loadDiff(force = false) {
   state.diff = {
     messageId: id,
     status: "loaded",
+    checks,
     counterparts,
     error: null,
     retry: false,

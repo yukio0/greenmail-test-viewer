@@ -14,8 +14,11 @@ import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +41,8 @@ final class ApiHandler implements HttpHandler {
           + " for example with java -Xmx1g -jar, or by setting maxHeapSize on the Gradle task";
 
   private static final Logger LOGGER = System.getLogger(ApiHandler.class.getName());
+
+  private static final String FILE_VERSION = "fileVersion";
 
   private static final Pattern MEDIA_TYPE =
       Pattern.compile("[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*");
@@ -213,6 +218,12 @@ final class ApiHandler implements HttpHandler {
       return;
     }
     Run run = snapshot.runOfMail(mail.id());
+    if (path.size() == 2 && path.get(1).equals("record")) {
+      Map<String, Object> record = JsonViews.mailRecord(mail, snapshot.sourceOfRun(run.id()), run);
+      record.put(FILE_VERSION, fileVersion(mail.eml()));
+      Http.sendJson(exchange, 200, record);
+      return;
+    }
     if (path.size() == 2 && path.get(1).equals("counterparts")) {
       Http.sendJson(
           exchange,
@@ -221,6 +232,8 @@ final class ApiHandler implements HttpHandler {
               snapshot, Counterparts.of(snapshot.sourceOfRun(run.id()), run, mail)));
       return;
     }
+    // Before the file is read, so that a file replaced meanwhile is read again later.
+    String fileVersion = fileVersion(mail.eml());
     byte[] eml;
     MimeMessage message;
     try {
@@ -235,14 +248,30 @@ final class ApiHandler implements HttpHandler {
       return;
     }
     if (path.size() == 1) {
-      Http.sendJson(
-          exchange, 200, views.mailDetail(mail, message, snapshot.sourceOfRun(run.id()), run));
+      Map<String, Object> detail =
+          views.mailDetail(mail, message, snapshot.sourceOfRun(run.id()), run);
+      detail.put(FILE_VERSION, fileVersion);
+      Http.sendJson(exchange, 200, detail);
     } else if (path.size() == 2 && path.get(1).equals("raw")) {
       raw(exchange, mail, eml, message);
     } else if (path.size() >= 3 && path.size() <= 4 && path.get(1).equals("attachments")) {
       attachment(exchange, mail, message, path.get(2), path.size() == 4 ? path.get(3) : null);
     } else {
       Http.sendError(exchange, 404, "Not found: /api/messages/" + String.join("/", path));
+    }
+  }
+
+  /**
+   * The modification time and size of a mail file, which change when the file is replaced, so that
+   * the UI reads the mail again only then. Not through a link, as the mail is not read through one.
+   */
+  static String fileVersion(Path eml) {
+    try {
+      BasicFileAttributes attributes =
+          Files.readAttributes(eml, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      return attributes.lastModifiedTime() + ":" + attributes.size();
+    } catch (IOException e) {
+      return null;
     }
   }
 

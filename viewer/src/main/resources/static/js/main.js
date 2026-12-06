@@ -433,19 +433,37 @@ function showDetail(detail) {
   keepSelectionInList();
 }
 
-// Loads the selected mail again, and the mails to compare it with, which a new run may add to.
+// Checks the selected mail again, and loads the mails to compare it with, which a new run may add
+// to.
 async function checkDetail() {
   recordChecks++;
   await checkMessage();
   await loadDiff(true);
 }
 
+// A mail that is shown is loaded again only if its file was replaced, as loading a large one takes
+// long. Otherwise only what the records tell about it is, such as the result of its test, which is
+// written after its mails. A mail that cannot be checked is loaded again, which tells why.
 async function checkMessage() {
   const id = state.messageId;
   if (id == null) {
     return;
   }
   const request = ++requests.detail;
+  if (state.detail.status === "loaded") {
+    const record = await loadRecord(id);
+    if (request !== requests.detail) {
+      return;
+    }
+    if (record != null && record.fileVersion === state.detail.message.fileVersion) {
+      const message = { ...state.detail.message, ...record };
+      if (JSON.stringify(message) !== JSON.stringify(state.detail.message)) {
+        state.detail = { ...state.detail, message };
+        renderDetailMeta(elements.detail, message, detailView(), detailHandlers);
+      }
+      return;
+    }
+  }
   const detail = await loadDetail(id);
   if (request !== requests.detail) {
     return;
@@ -463,6 +481,14 @@ async function checkMessage() {
     return;
   }
   showDetail(detail);
+}
+
+async function loadRecord(id) {
+  try {
+    return await api.messageRecord(id);
+  } catch {
+    return null;
+  }
 }
 
 function noDiff(messageId) {

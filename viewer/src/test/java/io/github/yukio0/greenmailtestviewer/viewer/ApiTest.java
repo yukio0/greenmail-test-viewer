@@ -758,6 +758,47 @@ class ApiTest {
   }
 
   @Test
+  void theRecordOfAMailHasWhatTheRecordsTellAboutItWithoutReadingTheMail() throws Exception {
+    RunFiles second =
+        RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"))
+            .run("run2", "2026-11-01T11:00:00.000Z");
+    second.testMail(SIGNUP, "sendsWelcome", "Welcome again", "2026-11-01T11:00:01.000Z");
+    store.refresh(false);
+    String id = message("Welcome again").path("id").asText();
+
+    JsonNode record = json("/api/messages/" + id + "/record");
+    JsonNode detail = json("/api/messages/" + id);
+    for (String field : (Iterable<String>) record::fieldNames) {
+      assertThat(detail.get(field)).as(field).isEqualTo(record.get(field));
+    }
+    assertThat(record.has("subject")).isFalse();
+    assertThat(record.path("fileVersion").asText()).isNotBlank();
+    assertThat(record.path("testResult").isNull()).isTrue();
+    assertThat(record.path("run").path("finished").asBoolean()).isFalse();
+    assertThat(record.path("comparableRunCount").asInt()).isEqualTo(1);
+
+    second.test(SIGNUP, "sendsWelcome", "failed", "2026-11-01T11:00:02.000Z");
+    second.finish("2026-11-01T11:00:03.000Z");
+    store.refresh(false);
+    Path eml = second.directory().resolve("messages/000001.eml");
+    Files.writeString(eml, RecordFiles.eml("Welcome again", "A longer body than before"));
+
+    JsonNode later = json("/api/messages/" + id + "/record");
+    assertThat(later.path("testResult").asText()).isEqualTo("failed");
+    assertThat(later.path("testError").asText())
+        .isEqualTo("java.lang.AssertionError: sendsWelcome failed");
+    assertThat(later.path("run").path("finished").asBoolean()).isTrue();
+    assertThat(later.path("fileVersion")).isNotEqualTo(record.path("fileVersion"));
+    assertThat(json("/api/messages/" + id).path("fileVersion"))
+        .isEqualTo(later.path("fileVersion"));
+
+    Files.delete(eml);
+    assertThat(json("/api/messages/" + id + "/record").path("fileVersion").isNull()).isTrue();
+    assertThat(get("/api/messages/" + id).statusCode()).isEqualTo(404);
+    assertThat(get("/api/messages/unknown/record").statusCode()).isEqualTo(404);
+  }
+
+  @Test
   void aMailCanBeComparedWithTheMailsThatTheSameTestSentInOtherRuns() throws Exception {
     RecordFiles output = RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"));
     RunFiles second = output.run("run2", "2026-11-01T11:00:00.000Z");

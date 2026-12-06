@@ -383,18 +383,7 @@ class JsonViews {
     json.put("bcc", mailReader.recipients(message, RecipientType.BCC));
     json.put("replyTo", mailReader.replyTo(message));
     json.put("sentAt", MailReader.sentAt(message));
-    json.put("capturedAt", text(mail.capturedAt()));
-    json.put("deliveredTo", mail.deliveredTo());
-    putTest(json, mail);
-    TestResult result =
-        MailRecord.PHASE_TEST.equals(mail.phase()) && mail.test().uniqueId() != null
-            ? ResultView.resultOf(run, mail.test().uniqueId())
-            : null;
-    json.put("testResult", result == null ? null : result.result());
-    json.put("testError", result == null ? null : result.error());
-    json.put("module", moduleRef(source));
-    json.put("run", run(run));
-    json.put("comparableRunCount", Counterparts.runCount(source, run, mail));
+    putRecord(json, mail, source, run);
     json.put("headers", headers(message));
     json.put("rawUrl", ApiPaths.raw(mail.id()));
 
@@ -456,6 +445,32 @@ class JsonViews {
     json.put("source", sourceReader.readDisplaySource(message));
     json.put("partTree", parsed.partTree() == null ? null : partTree(parsed.partTree()));
     return json;
+  }
+
+  /**
+   * What the records tell about a mail, the part of its detail that can change while it is shown,
+   * such as the result of its test once it is written. The mail itself is not read.
+   */
+  static Map<String, Object> mailRecord(MailRecord mail, Source source, Run run) {
+    Map<String, Object> json = new LinkedHashMap<>();
+    json.put("id", mail.id());
+    putRecord(json, mail, source, run);
+    return json;
+  }
+
+  private static void putRecord(Map<String, Object> json, MailRecord mail, Source source, Run run) {
+    json.put("capturedAt", text(mail.capturedAt()));
+    json.put("deliveredTo", mail.deliveredTo());
+    putTest(json, mail);
+    TestResult result =
+        MailRecord.PHASE_TEST.equals(mail.phase()) && mail.test().uniqueId() != null
+            ? ResultView.resultOf(run, mail.test().uniqueId())
+            : null;
+    json.put("testResult", result == null ? null : result.result());
+    json.put("testError", result == null ? null : result.error());
+    json.put("module", moduleRef(source));
+    json.put("run", run(run));
+    json.put("comparableRunCount", Counterparts.runCount(source, run, mail));
   }
 
   /**

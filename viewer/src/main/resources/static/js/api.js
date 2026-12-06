@@ -22,6 +22,8 @@ export const api = {
   tree: (run) => getJson("/api/tree" + query({ run })),
   messages: (params) => getJson("/api/messages" + query(params)),
   message: (id) => getJson(messageUrl(id)),
+  // What the records tell about a mail, such as the result of its test, without the mail itself.
+  messageRecord: (id) => getJson(`${messageUrl(id)}/record`),
   counterparts: (id) => getJson(`${messageUrl(id)}/counterparts`),
   attachmentText: (url) => getJson(url),
 };

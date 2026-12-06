@@ -424,6 +424,31 @@ class LiveUpdateScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void aShownMailIsNotLoadedAgainWhenOnlyWhatTheRecordsTellAboutItChanges() {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());
+    open();
+    Pattern mail = Pattern.compile("/api/messages/[^/?]+$");
+    List<String> loaded = new ArrayList<>();
+    page.onRequest(request -> {
+      if (mail.matcher(request.url()).find()) {
+        loaded.add(request.url());
+      }
+    });
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+    assertThat(detail()).not().containsText("sendsWelcome failed");
+
+    run.test(SIGNUP, "sendsWelcome", "failed", START.plusSeconds(2).toString());
+    run.testMail(SIGNUP, "sendsReminder", "Friendly reminder", START.plusSeconds(3).toString());
+    readRecordsAgain();
+
+    assertThat(card("Friendly reminder")).isVisible();
+    assertThat(detail()).containsText("java.lang.AssertionError: sendsWelcome failed");
+    assertEquals(1, loaded.size());
+  }
+
+  @Test
   void aMailThatTheViewerAnswersWithAnErrorIsNotAskedForAgain() {
     writeRun();
     open();
@@ -608,7 +633,8 @@ class LiveUpdateScreenTest extends ScreenTestBase {
     card("Welcome aboard").click();
     assertThat(detailHeading()).hasText("Welcome aboard");
 
-    Pattern mail = Pattern.compile("/api/messages/[^/?]+$");
+    // A mail that is shown is checked through its record.
+    Pattern mail = Pattern.compile("/api/messages/[^/?]+/record$");
     List<Route> held = new ArrayList<>();
     boolean[] listFailed = {false};
     page.route(

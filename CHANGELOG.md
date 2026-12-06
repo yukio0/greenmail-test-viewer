@@ -17,6 +17,9 @@ The notable changes in each version of GreenMail Test Viewer.
 
 - Shows the emails of a test about a second after the test ends, rather than up to five seconds
   later: it checks the records twice a second, and the page asks for changes every second.
+- While the records change, the email that is shown is no longer read again each time, which took
+  long for a large one, unless its file was replaced. Only the result of its test and its run are
+  checked.
 - Does not follow links or junctions inside a directory with records, so that a link put there
   cannot make the viewer read a file elsewhere and serve it, for example as a raw `.eml` download.
 - Shows, and searches, every text of a `multipart/mixed` email in its text body, such as a footer

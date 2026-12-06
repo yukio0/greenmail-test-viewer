@@ -8,6 +8,8 @@ import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.SelectOption;
 import io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.RunFiles;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -131,24 +133,73 @@ class DiffScreenTest extends ScreenTestBase {
     assertThat(section("Text").locator(".diff-line.added mark")).hasText("1111");
   }
 
+  @Test
+  void theLinesShownTheSectionsOpenedAndTheFocusStayWhenTheTabIsDrawnAgain() {
+    longWelcomeRun("run1", "10", "1111");
+    longWelcomeRun("run2", "11", "2222");
+    open();
+    page.locator("#run-select").selectOption(new SelectOption().setIndex(1));
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    Locator text = section("Text");
+    text.getByRole(
+            AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Show 7 unchanged lines"))
+        .click();
+    Locator firstLine = text.locator(".diff-line").first();
+    assertThat(firstLine).containsText("Line 1");
+    assertThat(firstLine).isFocused();
+
+    // A new run is drawn in the list of runs.
+    longWelcomeRun("run3", "12", "3333");
+    readRecordsAgain();
+    assertThat(runSelect().locator("optgroup").nth(1)).hasAttribute("label", "Later runs");
+
+    assertThat(firstLine).containsText("Line 1");
+    assertThat(firstLine).isFocused();
+    assertThat(text.locator(".diff-skipped")).hasText(new String[] {"Show 2 unchanged lines"});
+
+    section("Summary").locator("summary").click();
+    assertThat(section("Summary")).hasAttribute("open", "");
+    page.getByLabel("Ignore headers that change every time").uncheck();
+    assertThat(section("Headers")).containsText("+2");
+    assertThat(section("Summary")).hasAttribute("open", "");
+    assertThat(firstLine).containsText("Line 1");
+  }
+
+  // The changed line has 10 unchanged lines before it and 5 after it.
+  private void longWelcomeRun(String name, String hour, String code) {
+    List<String> lines = new ArrayList<>();
+    for (int i = 1; i <= 10; i++) {
+      lines.add("Line " + i);
+    }
+    lines.add("Your code is " + code + ".");
+    for (int i = 11; i <= 15; i++) {
+      lines.add("Line " + i);
+    }
+    welcomeRun(name, hour, lines);
+  }
+
   private void welcomeRun(String name, String hour, String code) {
+    welcomeRun(name, hour, List.of("Hello Taro,", "Your code is " + code + ".", "See you soon."));
+  }
+
+  private void welcomeRun(String name, String hour, List<String> body) {
     String time = "2026-11-01T" + hour + ":00";
     RunFiles run = output.run(name, time + ":00.000Z");
-    String mail =
-        String.join(
-            "\r\n",
-            "From: sender@example.com",
-            "To: receiver@example.com",
-            "Subject: Welcome aboard",
-            "Date: Sun, 1 Nov 2026 " + hour + ":00:01 +0000",
-            "Message-ID: <" + hour + "@example.com>",
-            "MIME-Version: 1.0",
-            "Content-Type: text/plain; charset=UTF-8",
-            "",
-            "Hello Taro,",
-            "Your code is " + code + ".",
-            "See you soon.",
-            "");
+    List<String> lines =
+        new ArrayList<>(
+            List.of(
+                "From: sender@example.com",
+                "To: receiver@example.com",
+                "Subject: Welcome aboard",
+                "Date: Sun, 1 Nov 2026 " + hour + ":00:01 +0000",
+                "Message-ID: <" + hour + "@example.com>",
+                "MIME-Version: 1.0",
+                "Content-Type: text/plain; charset=UTF-8",
+                ""));
+    lines.addAll(body);
+    lines.add("");
+    String mail = String.join("\r\n", lines);
     run.testMail(SIGNUP, "sendsWelcome", mail.getBytes(StandardCharsets.UTF_8), time + ":01.000Z");
     run.test(SIGNUP, "sendsWelcome", "passed", time + ":02.000Z");
     run.finish(time + ":03.000Z");

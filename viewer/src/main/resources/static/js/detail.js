@@ -83,8 +83,8 @@ export function renderDetailMeta(container, message, view, handlers) {
   }
 }
 
-// Redraws only the Diff tab, keeping the focus on the control that had it. Returns false if the
-// tab is not shown.
+// Redraws only the Diff tab, keeping the focus on the control, section or line that had it, and the
+// scroll position if the same mail is compared. Returns false if the tab is not shown.
 export function renderDiffTab(container, message, view, handlers) {
   const shown = container.querySelector(".diff-tab");
   if (shown == null) {
@@ -100,7 +100,9 @@ export function renderDiffTab(container, message, view, handlers) {
     scroll.scrollTop = scrollTop;
   }
   if (focused != null) {
-    next.querySelector(`[data-focus="${focused}"]`)?.focus();
+    [...next.querySelectorAll("[data-focus]")]
+      .find((element) => element.dataset.focus === focused)
+      ?.focus({ preventScroll: true });
   }
   return true;
 }

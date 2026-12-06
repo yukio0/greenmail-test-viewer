@@ -10,10 +10,14 @@ const VOLATILE_HEADERS = new Set(["date", "message-id", "received", "resent-date
 const BOUNDARY = /(boundary=)("[^"]*"|[^;\s]+)/gi;
 const IGNORED = "Date, Message-ID, Received and MIME boundaries";
 
-// The last comparison, which the tab draws again when the records are checked, and its sections
-// that were opened or closed by title.
-let computed = { key: null, sections: null };
-const toggled = new Map();
+// The comparison of the same two mails, which the tab draws again, such as when the records are
+// checked: its sections, computed again only if their texts change, the sections that the user
+// opened or closed, by title, and the unchanged lines that the user showed, by their first line.
+let shown = newShown(null);
+
+function newShown(pair) {
+  return { pair, sections: new Map(), toggled: new Map(), expanded: new Set() };
+}
 
 export function diffTab(message, diff, ignoreVolatile, handlers) {
   return h(
@@ -138,12 +142,8 @@ function comparison(message, run, diff, ignoreVolatile) {
     default:
       return empty("Loading\u2026");
   }
-  const key = JSON.stringify([message.id, other.message.id, ignoreVolatile]);
-  if (computed.key !== key) {
-    computed = { key, sections: sections(other.message, message, ignoreVolatile) };
-    toggled.clear();
-  }
-  const changed = computed.sections.filter((section) => section.added + section.removed > 0);
+  const all = sections(other.message, message, ignoreVolatile);
+  const changed = all.filter((section) => section.added + section.removed > 0);
   return h(
     "div",
     { className: "diff-scroll" },
@@ -174,12 +174,16 @@ function comparison(message, run, diff, ignoreVolatile) {
         ),
       ),
     ),
-    computed.sections.map(sectionView),
+    all.map(sectionView),
   );
 }
 
 // "before" is the other mail, so that the lines of this one are the added ones.
 function sections(before, after, ignoreVolatile) {
+  const pair = JSON.stringify([after.id, before.id]);
+  if (shown.pair !== pair) {
+    shown = newShown(pair);
+  }
   return [
     section("Summary", summary(before), summary(after), "a summary"),
     section("Text", before.textBody, after.textBody, "a text body"),
@@ -189,7 +193,18 @@ function sections(before, after, ignoreVolatile) {
   ];
 }
 
+// The same lines are kept while the texts stay the same, so that the lines shown stay shown.
 function section(title, before, after, what) {
+  const found = shown.sections.get(title);
+  if (found != null && found.before === before && found.after === after) {
+    return found;
+  }
+  const computed = { ...compare(title, before, after, what), before, after };
+  shown.sections.set(title, computed);
+  return computed;
+}
+
+function compare(title, before, after, what) {
   if (before == null && after == null) {
     return { title, lines: null, added: 0, removed: 0, note: `Neither message has ${what}.` };
   }
@@ -251,21 +266,27 @@ function headers(message, ignoreVolatile) {
 
 function sectionView(section) {
   const changed = section.added + section.removed > 0;
+  const toggled = shown.toggled;
   const details = h(
     "details",
     {
       className: changed ? "diff-section changed" : "diff-section",
       open: toggled.get(section.title) ?? changed,
-      onToggle: () => toggled.set(section.title, details.open),
+      // Browsers also report that a section was drawn open, which is not the user's choice.
+      onToggle: () => {
+        if (details.open !== (toggled.get(section.title) ?? changed)) {
+          toggled.set(section.title, details.open);
+        }
+      },
     },
     h(
       "summary",
-      null,
+      { dataset: { focus: `section:${section.title}` } },
       h("span", { className: "diff-section-title", text: section.title }),
       changeCount(section),
     ),
     section.note != null ? h("p", { className: "diff-note", text: section.note }) : null,
-    section.lines != null && section.lines.length > 0 ? linesView(section.lines) : null,
+    section.lines != null && section.lines.length > 0 ? linesView(section) : null,
   );
   return details;
 }
@@ -287,11 +308,19 @@ function changeCount(section) {
   );
 }
 
-function linesView(lines) {
+function linesView(section) {
+  const expanded = shown.expanded;
   return h(
     "div",
     { className: "diff-lines" },
-    collapse(lines, CONTEXT_LINES).map((item) => (item.kind === "skipped" ? skipped(item.lines) : lineView(item))),
+    collapse(section.lines, CONTEXT_LINES).map((item) => {
+      if (item.kind !== "skipped") {
+        return lineView(item);
+      }
+      return expanded.has(item.lines[0])
+        ? shownLines(section.title, item.lines)
+        : skipped(section.title, item.lines, expanded);
+    }),
   );
 }
 
@@ -318,17 +347,26 @@ function lineView(line) {
   );
 }
 
-function skipped(lines) {
+// Unchanged lines that the user showed. The first one takes the focus from the button that showed
+// them, which is gone, and gets it back when the tab is drawn again.
+function shownLines(title, lines) {
+  const views = lines.map(lineView);
+  views[0].setAttribute("tabindex", "-1");
+  views[0].dataset.focus = `lines:${title}:${lines[0].after}`;
+  return views;
+}
+
+function skipped(title, lines, expanded) {
   const button = h("button", {
     type: "button",
     className: "diff-skipped",
+    dataset: { focus: `skipped:${title}:${lines[0].after}` },
     text: lines.length === 1 ? "Show 1 unchanged line" : `Show ${lines.length} unchanged lines`,
     onClick: () => {
-      const shown = lines.map(lineView);
-      button.replaceWith(...shown);
-      // The button is gone, so the focus moves to the first line that it showed.
-      shown[0].setAttribute("tabindex", "-1");
-      shown[0].focus();
+      expanded.add(lines[0]);
+      const views = shownLines(title, lines);
+      button.replaceWith(...views);
+      views[0].focus();
     },
   });
   return button;

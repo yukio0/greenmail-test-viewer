@@ -77,14 +77,44 @@ export function renderDetail(container, detail, view, handlers) {
   }
 }
 
-// Redraws only the information about the mail and its tabs, keeping its body and scroll positions.
+// Redraws only what changed in the information about the mail and in its tabs, keeping its body,
+// the scroll positions and the focus. The buttons, More details and the status of a download are
+// never replaced, so that a download that has not finished can still tell that it failed.
 export function renderDetailMeta(container, message, view, handlers) {
-  container.querySelector(".detail-info")?.replaceWith(info(container, message, view, handlers));
-  const tabFocused = container.querySelector('[role="tab"]:focus') != null;
-  container.querySelector(".detail-tabs")?.replaceWith(tabs(message, view, handlers));
-  if (tabFocused) {
-    container.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+  const shown = container.querySelector(".detail-info");
+  if (shown != null) {
+    const next = info(container, message, view, handlers);
+    for (const part of [".detail-heading", ".detail-meta"]) {
+      replaceIfChanged(shown.querySelector(part), next.querySelector(part));
+    }
+    const shownFailure = shown.querySelector(".detail-failure");
+    const nextFailure = next.querySelector(".detail-failure");
+    if (nextFailure == null) {
+      shownFailure?.remove();
+    } else if (shownFailure == null) {
+      shown.querySelector(".detail-more")?.before(nextFailure);
+    } else {
+      replaceIfChanged(shownFailure, nextFailure);
+    }
   }
+  const shownTabs = container.querySelector(".detail-tabs");
+  if (shownTabs != null) {
+    const tabFocused = shownTabs.querySelector('[role="tab"]:focus') != null;
+    // A tab whose content changed is drawn again, so the focus moves to the new one.
+    if (replaceIfChanged(shownTabs, tabs(message, view, handlers)) && tabFocused) {
+      container.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+    }
+  }
+}
+
+// Replacing an element loses the focus in it, so it is replaced only if the new one differs.
+// Returns whether it was replaced.
+function replaceIfChanged(shown, next) {
+  if (shown == null || shown.isEqualNode(next)) {
+    return false;
+  }
+  shown.replaceWith(next);
+  return true;
 }
 
 // Redraws only the Diff tab, keeping the focus on the control, section or line that had it, and the

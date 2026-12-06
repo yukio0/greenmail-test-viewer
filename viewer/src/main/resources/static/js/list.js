@@ -14,6 +14,7 @@ import {
 export function renderList(container, messages, view, handlers) {
   const focused = container.querySelector(".message-card:focus");
   const focusedId = focused?.dataset.id ?? null;
+  const moreFocused = container.querySelector(".list-more button:focus") != null;
   const terms = view.query
     .toLowerCase()
     .split(/\s+/)
@@ -83,6 +84,9 @@ export function renderList(container, messages, view, handlers) {
     if (focusedId != null) {
       current.focus({ preventScroll: true });
     }
+  }
+  if (moreFocused) {
+    container.querySelector(".list-more button")?.focus({ preventScroll: true });
   }
   if (view.reveal) {
     selected?.scrollIntoView({ block: "nearest" });

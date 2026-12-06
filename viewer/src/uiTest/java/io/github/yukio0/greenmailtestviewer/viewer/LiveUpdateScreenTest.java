@@ -449,6 +449,75 @@ class LiveUpdateScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void theControlsOfAShownMailKeepTheFocusWhenWhatTheRecordsTellAboutItChanges() {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());
+    open();
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+    Locator download =
+        detail()
+            .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download .eml"));
+    Locator moreDetails = detail().locator(".detail-more summary");
+
+    download.focus();
+    run.test(SIGNUP, "sendsWelcome", "failed", START.plusSeconds(2).toString());
+    readRecordsAgain();
+    assertThat(detail()).containsText("java.lang.AssertionError: sendsWelcome failed");
+    assertThat(download).isFocused();
+
+    moreDetails.focus();
+    assertThat(detail().locator(".detail-meta")).containsText("(not finished)");
+    run.finish(START.plusSeconds(3).toString());
+    readRecordsAgain();
+    assertThat(detail().locator(".detail-meta")).not().containsText("(not finished)");
+    assertThat(moreDetails).isFocused();
+  }
+
+  @Test
+  void aDownloadThatFailsWhileWhatTheRecordsTellAboutItsMailChangesTellsSo() {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());
+    open();
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+
+    List<Route> held = new ArrayList<>();
+    page.route("**/raw", held::add);
+    detail()
+        .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download .eml"))
+        .click();
+    page.waitForCondition(() -> !held.isEmpty());
+    run.test(SIGNUP, "sendsWelcome", "failed", START.plusSeconds(2).toString());
+    readRecordsAgain();
+    assertThat(detail()).containsText("java.lang.AssertionError: sendsWelcome failed");
+    held.get(0).abort();
+
+    assertThat(detail().locator(".detail-info .action-status"))
+        .hasText(
+            "The viewer cannot be reached. It may have stopped. Try again once it is running.");
+    forgetFailedRequests();
+  }
+
+  @Test
+  void theShowMoreButtonKeepsTheFocusWhenNewMailsArrive() {
+    RunFiles run = output.run("run1", START.toString());
+    for (int i = 1; i <= 205; i++) {
+      run.testMail(SIGNUP, "sendsMany", "Mail " + i, START.plusSeconds(i).toString());
+    }
+    open();
+    assertThat(cards()).hasCount(200);
+    page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Show 5 more")).focus();
+
+    run.testMail(SIGNUP, "sendsMany", "Mail 206", START.plusSeconds(206).toString());
+    readRecordsAgain();
+
+    assertThat(page.locator("#list .list-more")).containsText("Showing 200 of 206");
+    assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Show 6 more")))
+        .isFocused();
+  }
+
+  @Test
   void aMailThatTheViewerAnswersWithAnErrorIsNotAskedForAgain() {
     writeRun();
     open();

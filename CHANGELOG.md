@@ -23,6 +23,10 @@ The notable changes in each version of GreenMail Test Viewer.
 - While the records change, the email that is shown is no longer read again each time, which took
   long for a large one, unless its file was replaced. Only the result of its test and its run are
   checked.
+- While the records change, the buttons and **More details** of the email that is shown, and the
+  **Show more** button of the list, keep the focus, and a download of the `.eml` that fails
+  meanwhile still tells why. Before, the focus was lost each time a test of the same run sent an
+  email or the result of the test changed.
 - Shows a class among the possible tests of an `(Ambiguous)` email as `(Outside tests)`, such as
   `(Outside tests) · OrderTest`, when the extension of this version or later recorded it so.
 - Does not follow links or junctions inside a directory with records, so that a link put there

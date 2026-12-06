@@ -1,9 +1,15 @@
 // The Diff tab: the selected mail compared with a mail that the same test sent in another run.
 import { append, h } from "./dom.js";
 import { collapse, countChanges, diffLines } from "./diff.js";
-import { formatBytes, formatDateTime, formatRecipients, resultMarker } from "./format.js";
+import { formatDateTime, formatRecipients, resultMarker } from "./format.js";
 
 const CONTEXT_LINES = 3;
+
+// The sizes of attachments in bytes, grouped like the rest of the English text.
+const BYTES = new Intl.NumberFormat("en-US");
+// Two different contents start with the same 16 hexadecimal digits of their SHA-256 with a chance
+// of one in 2^64, which is short enough to read.
+const HASH_LENGTH = 16;
 
 // Headers that differ in every mail, whatever the test sends. The text that says what is left out
 // names them all.
@@ -263,6 +269,8 @@ function htmlLines(html) {
   return html == null ? null : html.replace(/></g, ">\n<");
 }
 
+// The exact size and the start of the SHA-256 of the content, so that a change of one byte, or of
+// the content alone, is a changed line.
 function attachments(message) {
   if (message.attachments.length === 0) {
     return null;
@@ -272,13 +280,23 @@ function attachments(message) {
       [
         attachment.fileName ?? "(unnamed)",
         attachment.contentType.split(";")[0].trim(),
-        formatBytes(attachment.size),
+        exactSize(attachment.size),
+        attachment.decodeError != null
+          ? "could not be decoded"
+          : `SHA-256 ${attachment.sha256.slice(0, HASH_LENGTH)}`,
         attachment.inlineImage ? "inline image" : null,
       ]
         .filter((part) => part != null)
         .join(" \u00b7 "),
     )
     .join("\n");
+}
+
+function exactSize(size) {
+  if (size == null) {
+    return "unknown size";
+  }
+  return size === 1 ? "1 byte" : `${BYTES.format(size)} bytes`;
 }
 
 function headers(message, ignoreVolatile) {

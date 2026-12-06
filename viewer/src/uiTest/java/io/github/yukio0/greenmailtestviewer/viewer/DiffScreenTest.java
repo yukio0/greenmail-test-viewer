@@ -12,6 +12,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -392,6 +393,58 @@ class DiffScreenTest extends ScreenTestBase {
         .hasAttribute("title", "Leaves out " + ignored + ", which differ in every message.");
     page.getByLabel("Ignore headers that change every time").uncheck();
     assertThat(section("Headers")).containsText("+4");
+  }
+
+  @Test
+  void showsAnAttachmentThatChangedByOneByteOrOnlyInItsContent() {
+    String kilobyte = "x".repeat(1024);
+    welcomeRun("run1", "10", reportMail("10", kilobyte));
+    welcomeRun("run2", "11", reportMail("11", kilobyte + "1"));
+    welcomeRun("run3", "12", reportMail("12", kilobyte + "2"));
+    open();
+    card("Monthly report").click();
+    tab("Diff").click();
+
+    // Compared with run2, where the attachment has the same size and another content.
+    assertThat(tabPanel()).containsText("Differences in Attachments.");
+    assertThat(section("Attachments").locator(".diff-line.removed"))
+        .hasText(
+            Pattern.compile("report\\.csv · text/csv · 1,025 bytes · SHA-256 0de68f59a580f892$"));
+    assertThat(section("Attachments").locator(".diff-line.added"))
+        .hasText(
+            Pattern.compile("report\\.csv · text/csv · 1,025 bytes · SHA-256 60e72b6e649e9d14$"));
+
+    // One byte smaller in run1. The Attachments tab shows both sizes as 1.0 KB.
+    runSelect().selectOption(new SelectOption().setIndex(1));
+    assertThat(section("Attachments").locator(".diff-line.removed"))
+        .hasText(
+            Pattern.compile("report\\.csv · text/csv · 1,024 bytes · SHA-256 49abd65bbf7f7e40$"));
+  }
+
+  private static byte[] reportMail(String hour, String report) {
+    return String.join(
+            "\r\n",
+            "From: sender@example.com",
+            "To: receiver@example.com",
+            "Subject: Monthly report",
+            "Date: Sun, 1 Nov 2026 " + hour + ":00:01 +0000",
+            "Message-ID: <" + hour + "@example.com>",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/mixed; boundary=\"part\"",
+            "",
+            "--part",
+            "Content-Type: text/plain; charset=UTF-8",
+            "",
+            "The report is attached.",
+            "--part",
+            "Content-Type: text/csv; name=\"report.csv\"",
+            "Content-Disposition: attachment; filename=\"report.csv\"",
+            "Content-Transfer-Encoding: base64",
+            "",
+            Base64.getMimeEncoder().encodeToString(report.getBytes(StandardCharsets.US_ASCII)),
+            "--part--",
+            "")
+        .getBytes(StandardCharsets.UTF_8);
   }
 
   // Sent again, at a time and with an ID that differ in every run, as well as the welcome mail's.

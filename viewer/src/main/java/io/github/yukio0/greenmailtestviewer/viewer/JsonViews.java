@@ -18,6 +18,8 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Enumeration;
@@ -447,7 +449,7 @@ class JsonViews {
     json.put("cidImages", cidImages);
 
     List<Object> attachments = new ArrayList<>();
-    for (AttachmentSummary attachment : parsed.attachments()) {
+    for (ParsedAttachment attachment : parsed.attachmentContents()) {
       attachments.add(attachment(mail.id(), attachment));
     }
     json.put("attachments", attachments);
@@ -480,7 +482,8 @@ class JsonViews {
     return images;
   }
 
-  private static Map<String, Object> attachment(String mailId, AttachmentSummary attachment) {
+  private static Map<String, Object> attachment(String mailId, ParsedAttachment parsed) {
+    AttachmentSummary attachment = parsed.summary();
     boolean decodable = attachment.decodeError() == null;
     String contentType = attachment.contentType();
     Map<String, Object> json = new LinkedHashMap<>();
@@ -488,6 +491,8 @@ class JsonViews {
     json.put("fileName", attachment.fileName());
     json.put("contentType", contentType);
     json.put("size", attachment.size());
+    // So that the Diff tells apart contents of the same size.
+    json.put("sha256", parsed.bytes() == null ? null : sha256(parsed.bytes()));
     json.put("disposition", attachment.disposition());
     json.put("contentId", attachment.contentId());
     json.put("inlineImage", attachment.inlineImage());
@@ -519,6 +524,20 @@ class JsonViews {
             ? ApiPaths.attachmentText(mailId, attachment.id())
             : null);
     return json;
+  }
+
+  private static String sha256(byte[] bytes) {
+    byte[] hash;
+    try {
+      hash = MessageDigest.getInstance("SHA-256").digest(bytes);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is not available", e);
+    }
+    StringBuilder hex = new StringBuilder(hash.length * 2);
+    for (byte b : hash) {
+      hex.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+    }
+    return hex.toString();
   }
 
   private static Map<String, Object> partTree(PartTree tree) {

@@ -611,6 +611,50 @@ class ApiTest {
   }
 
   @Test
+  void theDetailHasTheSha256OfTheContentOfEachAttachmentThatCouldBeDecoded() throws Exception {
+    String mail =
+        String.join(
+            "\r\n",
+            "From: shop@example.com",
+            "To: customer@example.com",
+            "Subject: Your codes",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/mixed; boundary=\"part\"",
+            "",
+            "--part",
+            "Content-Type: text/plain; charset=UTF-8",
+            "",
+            "Your codes are attached.",
+            "--part",
+            "Content-Type: text/csv; name=\"codes.csv\"",
+            "Content-Disposition: attachment; filename=\"codes.csv\"",
+            "Content-Transfer-Encoding: base64",
+            "",
+            Base64.getEncoder().encodeToString("code,1234".getBytes(StandardCharsets.UTF_8)),
+            "--part",
+            "Content-Type: image/png; name=\"broken.png\"",
+            "Content-Disposition: attachment; filename=\"broken.png\"",
+            "Content-Transfer-Encoding: base64",
+            "",
+            "=",
+            "--part--",
+            "");
+    run.testMail(
+        SIGNUP, "sendsCodes", mail.getBytes(StandardCharsets.UTF_8), "2026-11-01T10:00:05.500Z");
+    store.refresh(false);
+
+    JsonNode attachments =
+        json("/api/messages/" + message("Your codes").path("id").asText()).path("attachments");
+
+    // Of the decoded content, not of its base64.
+    assertThat(attachments.get(0).path("sha256").asText())
+        .isEqualTo("6a282c3453d423dbbdfd204c0719a2e1d703c1ff1785cb6abae1dc350cd5b2ea");
+    assertThat(attachments.get(1).path("decodeError").asText())
+        .startsWith("Failed to decode attachment");
+    assertThat(attachments.get(1).path("sha256").isNull()).isTrue();
+  }
+
+  @Test
   void theDetailHasTheBodiesAttachmentsAndTheTest() throws Exception {
     String id = message(INVOICE_SUBJECT).path("id").asText();
 

@@ -214,9 +214,10 @@ with the one that the same test sent in the earlier run, or in a run that you ch
 **Compare with**. When the test sent several emails in that run, the one with the same subject and
 recipients is chosen, and **Message** appears to choose another. Each part of the email (the
 subject and addresses, the text, the HTML source, the attachments and the headers) shows the lines
-that changed, with the changed words marked. Headers that differ in every email, such as `Date`,
-`Message-ID` and `Received`, are left out unless you clear **Ignore headers that change every
-time**. Only the kept runs (`keep-runs`) can be compared.
+that changed, with the changed words marked. Attachments are compared by their exact size and the
+SHA-256 of their content, so an attachment whose content alone changed shows too. Headers that
+differ in every email, such as `Date`, `Message-ID` and `Received`, are left out unless you clear
+**Ignore headers that change every time**. Only the kept runs (`keep-runs`) can be compared.
 
 | Label | Meaning |
 | --- | --- |

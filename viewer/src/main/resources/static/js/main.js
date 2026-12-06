@@ -473,10 +473,18 @@ async function loadDiff(force = false) {
     }
     // A deleted mail shows as gone in its detail. A comparison already shown stays until the viewer
     // can be reached again, when the poll asks again for the mails to compare with.
-    if ((error instanceof ApiError && error.status === 404) || (state.diff.status === "loaded" && canRetry(error))) {
+    if (
+      (error instanceof ApiError && error.status === 404) ||
+      (state.diff.status === "loaded" && canRetry(error))
+    ) {
       return;
     }
-    state.diff = { ...noDiff(id), status: "error", error: toErrorMessage(error), retry: canRetry(error) };
+    state.diff = {
+      ...noDiff(id),
+      status: "error",
+      error: toErrorMessage(error),
+      retry: canRetry(error),
+    };
     drawDiff();
     return;
   }
@@ -487,7 +495,8 @@ async function loadDiff(force = false) {
   const [runId, otherId] = chooseCompared(counterparts, previous);
   // A mail never changes, so one that was loaded is kept.
   const keepOther =
-    otherId === previous.otherId && (previous.other.status === "loaded" || previous.other.status === "gone");
+    otherId === previous.otherId &&
+    (previous.other.status === "loaded" || previous.other.status === "gone");
   state.diff = {
     messageId: id,
     status: "loaded",
@@ -527,7 +536,8 @@ function chooseCompared(counterparts, previous) {
     }
   }
   const run =
-    counterparts.runs.find((found) => found.id === counterparts.suggestedRun) ?? counterparts.runs[0];
+    counterparts.runs.find((found) => found.id === counterparts.suggestedRun) ??
+    counterparts.runs[0];
   return run == null ? [null, null] : [run.id, run.suggested];
 }
 
@@ -721,7 +731,9 @@ function drawTree() {
   );
   if (state.revealNode) {
     state.revealNode = false;
-    elements.tree.querySelector('[role="treeitem"][aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    elements.tree
+      .querySelector('[role="treeitem"][aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
   }
   if (state.detail.status === "none") {
     drawDetail();
@@ -740,7 +752,9 @@ function drawList(force = false) {
   elements.listCount.textContent = String(state.total);
   elements.listOrder.textContent = state.newestFirst ? "Newest first" : "Oldest first";
   const messages = state.messages;
-  const newIds = messages.filter((message) => state.newIds.has(message.id)).map((message) => message.id);
+  const newIds = messages
+    .filter((message) => state.newIds.has(message.id))
+    .map((message) => message.id);
   elements.listNew.textContent = `${newIds.length} new`;
   elements.listNew.hidden = newIds.length === 0;
   const searched = searchedFolders();
@@ -854,8 +868,7 @@ function loadNewestFirst() {
 function saveNewestFirst(newestFirst) {
   try {
     localStorage.setItem(ORDER_STORAGE_KEY, newestFirst ? "newest" : "oldest");
-  } catch {
-  }
+  } catch {}
 }
 
 function drawProblems() {
@@ -883,7 +896,11 @@ function drawProblems() {
     h("p", {
       text: "The viewer reads them again when they change. Its log has the same messages.",
     }),
-    h("ul", { className: "problems-list" }, messages.map((message) => h("li", null, h("code", { text: message })))),
+    h(
+      "ul",
+      { className: "problems-list" },
+      messages.map((message) => h("li", null, h("code", { text: message }))),
+    ),
     count > messages.length
       ? h("p", { text: `And ${count - messages.length} more. See the viewer's log.` })
       : null,

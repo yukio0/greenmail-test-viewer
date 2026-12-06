@@ -62,7 +62,8 @@ export function setUpPaneResizers(layout) {
       handle.addEventListener("pointercancel", onEnd);
     });
     handle.addEventListener("keydown", (event) => {
-      const [smaller, larger] = pane.axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+      const [smaller, larger] =
+        pane.axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
       const targets = {
         [smaller]: current() - KEY_STEP,
         [larger]: current() + KEY_STEP,
@@ -108,6 +109,5 @@ function load() {
 function save(sizes) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(sizes));
-  } catch {
-  }
+  } catch {}
 }

@@ -13,7 +13,10 @@ import {
 export function renderList(container, messages, view, handlers) {
   const focused = container.querySelector(".message-card:focus");
   const focusedId = focused?.dataset.id ?? null;
-  const terms = view.query.toLowerCase().split(/\s+/).filter((term) => term !== "");
+  const terms = view.query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((term) => term !== "");
   const scrollTop = container.scrollTop;
   const anchor = topCard(container);
   if (messages.length === 0) {
@@ -41,7 +44,13 @@ export function renderList(container, messages, view, handlers) {
           h(
             "li",
             null,
-            card(message, message.id === view.messageId, view.newIds.has(message.id), terms, handlers),
+            card(
+              message,
+              message.id === view.messageId,
+              view.newIds.has(message.id),
+              terms,
+              handlers,
+            ),
           ),
         ),
       ),
@@ -173,7 +182,9 @@ function card(message, selected, isNew, terms, handlers) {
     h(
       "span",
       { className: "message-test" },
-      result != null ? h("span", { className: `marker ${result.className}`, text: result.label }) : null,
+      result != null
+        ? h("span", { className: `marker ${result.className}`, text: result.label })
+        : null,
       marked(sentBy(message), terms),
     ),
     message.preview != null
@@ -212,7 +223,11 @@ function marked(text, terms) {
   const places = lower.length === text.length ? null : placesInText(text);
   const ranges = [];
   for (const term of terms) {
-    for (let index = lower.indexOf(term); index >= 0; index = lower.indexOf(term, index + term.length)) {
+    for (
+      let index = lower.indexOf(term);
+      index >= 0;
+      index = lower.indexOf(term, index + term.length)
+    ) {
       const end = index + term.length;
       ranges.push(places == null ? [index, end] : [places.start[index], places.end[end - 1]]);
     }

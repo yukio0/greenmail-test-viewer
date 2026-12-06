@@ -81,8 +81,7 @@ async function errorMessage(response) {
     if (body != null && typeof body.error === "string") {
       return body.error;
     }
-  } catch {
-  }
+  } catch {}
   return `${response.status} ${response.statusText}`;
 }
 
@@ -105,8 +104,7 @@ function fileNameFromContentDisposition(value) {
   if (utf8 != null) {
     try {
       return decodeURIComponent(utf8);
-    } catch {
-    }
+    } catch {}
   }
   return value.match(/filename="?([^";]+)"?/i)?.[1] ?? null;
 }

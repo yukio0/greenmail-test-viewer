@@ -52,7 +52,10 @@ function diffContent(message, diff, ignoreVolatile, handlers) {
     );
   }
   const run = counterparts.runs.find((found) => found.id === diff.runId) ?? null;
-  return [toolbar(counterparts.runs, run, diff.otherId, ignoreVolatile, handlers), comparison(message, run, diff, ignoreVolatile)];
+  return [
+    toolbar(counterparts.runs, run, diff.otherId, ignoreVolatile, handlers),
+    comparison(message, run, diff, ignoreVolatile),
+  ];
 }
 
 function toolbar(runs, run, otherId, ignoreVolatile, handlers) {
@@ -63,7 +66,10 @@ function toolbar(runs, run, otherId, ignoreVolatile, handlers) {
       dataset: { focus: "compare-run" },
       onChange: () => handlers.onCompareRun(runSelect.value),
     },
-    runGroup("Earlier runs", runs.filter((found) => found.earlier)),
+    runGroup(
+      "Earlier runs",
+      runs.filter((found) => found.earlier),
+    ),
     // Closest first, like the earlier runs.
     runGroup("Later runs", runs.filter((found) => !found.earlier).reverse()),
   );
@@ -78,7 +84,12 @@ function toolbar(runs, run, otherId, ignoreVolatile, handlers) {
     "div",
     { className: "diff-toolbar" },
     // Not around the lists, so that their names do not include the chosen options.
-    h("span", { className: "diff-field" }, h("label", { for: "diff-run", text: "Compare with" }), runSelect),
+    h(
+      "span",
+      { className: "diff-field" },
+      h("label", { for: "diff-run", text: "Compare with" }),
+      runSelect,
+    ),
     messageField(run?.messages ?? [], otherId, handlers),
     h(
       "label",
@@ -109,7 +120,12 @@ function messageField(messages, otherId, handlers) {
     ),
   );
   messageSelect.value = otherId ?? "";
-  return h("span", { className: "diff-field" }, h("label", { for: "diff-message", text: "Message" }), messageSelect);
+  return h(
+    "span",
+    { className: "diff-field" },
+    h("label", { for: "diff-message", text: "Message" }),
+    messageSelect,
+  );
 }
 
 function runGroup(label, runs) {
@@ -194,7 +210,12 @@ function sections(before, after, ignoreVolatile) {
   return [
     section("Summary", summary(before), summary(after), "a summary"),
     section("Text", before.textBody, after.textBody, "a text body"),
-    section("HTML Source", htmlLines(before.htmlSource), htmlLines(after.htmlSource), "an HTML body"),
+    section(
+      "HTML Source",
+      htmlLines(before.htmlSource),
+      htmlLines(after.htmlSource),
+      "an HTML body",
+    ),
     section("Attachments", attachments(before), attachments(after), "attachments"),
     section("Headers", headers(before, ignoreVolatile), headers(after, ignoreVolatile), "headers"),
   ];
@@ -308,7 +329,9 @@ function changeCount(section) {
   return h(
     "span",
     { className: "diff-count" },
-    section.added > 0 ? h("span", { className: "diff-count-added", text: `+${section.added}` }) : null,
+    section.added > 0
+      ? h("span", { className: "diff-count-added", text: `+${section.added}` })
+      : null,
     section.removed > 0
       ? h("span", { className: "diff-count-removed", text: `\u2212${section.removed}` })
       : null,

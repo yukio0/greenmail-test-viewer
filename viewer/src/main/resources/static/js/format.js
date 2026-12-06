@@ -100,7 +100,10 @@ export function className(testClass, classDisplayName) {
   if (testClass == null) {
     return "(unknown class)";
   }
-  const name = testClass.slice(testClass.lastIndexOf(".") + 1).split("$").join(" \u203a ");
+  const name = testClass
+    .slice(testClass.lastIndexOf(".") + 1)
+    .split("$")
+    .join(" \u203a ");
   return classDisplayName ? `${name} ${classDisplayName}` : name;
 }
 

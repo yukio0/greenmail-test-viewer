@@ -45,7 +45,10 @@ export function renderDetail(container, detail, view, handlers) {
           container,
           view.node != null
             ? nodeView(view.node, handlers)
-            : empty("Select a message", "Choose a message to see its content, headers and attachments."),
+            : empty(
+                "Select a message",
+                "Choose a message to see its content, headers and attachments.",
+              ),
         );
       }
       return;
@@ -90,7 +93,9 @@ export function renderDiffTab(container, message, view, handlers) {
   if (shown == null) {
     return false;
   }
-  const focused = shown.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+  const focused = shown.contains(document.activeElement)
+    ? document.activeElement.dataset.focus
+    : null;
   const scrollTop = shown.querySelector(".diff-scroll")?.scrollTop ?? 0;
   const next = diffTab(message, view.diff, view.ignoreVolatile, handlers);
   const sameMessage = next.dataset.other === shown.dataset.other;
@@ -188,7 +193,10 @@ function info(container, message, view, handlers) {
           "p",
           { className: "detail-summary" },
           testSummary(message),
-          h("span", { className: "detail-date", text: formatDateTime(message.sentAt ?? message.capturedAt) }),
+          h("span", {
+            className: "detail-date",
+            text: formatDateTime(message.sentAt ?? message.capturedAt),
+          }),
         ),
       ),
       h(
@@ -225,14 +233,20 @@ function testSummary(message) {
         { className: "detail-test" },
         h("span", {
           className: `marker ${result.className}`,
-          title: message.testResult == null ? "The test has not finished, or its result was not recorded." : null,
+          title:
+            message.testResult == null
+              ? "The test has not finished, or its result was not recorded."
+              : null,
           text: result.label,
         }),
         qualifiedTestName(message),
       );
     }
     case "outsideTest":
-      return h("span", { className: "detail-test", text: `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}` });
+      return h("span", {
+        className: "detail-test",
+        text: `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}`,
+      });
     case "ambiguous":
       return h("span", { className: "detail-test", text: "(Ambiguous)" });
     default:
@@ -282,7 +296,10 @@ function nodeView(node, handlers) {
       [
         h("span", {
           className: `marker ${result.className}`,
-          title: test.result == null ? "The test has not finished, or its result was not recorded." : null,
+          title:
+            test.result == null
+              ? "The test has not finished, or its result was not recorded."
+              : null,
           text: result.label,
         }),
         runText(test.run, test.fromEarlierRun),
@@ -307,7 +324,9 @@ function nodeView(node, handlers) {
     ],
     [
       testClass.setupFailure != null ? classFailureBox("setup", testClass.setupFailure) : null,
-      testClass.teardownFailure != null ? classFailureBox("teardown", testClass.teardownFailure) : null,
+      testClass.teardownFailure != null
+        ? classFailureBox("teardown", testClass.teardownFailure)
+        : null,
       testsNotPassed(testClass, handlers),
     ],
     testClass.mailCount === 0
@@ -413,12 +432,7 @@ function meta(message) {
   const items = [
     item("Sent by test", sentBy(message), "test", true),
     message.phase === "ambiguous"
-      ? item(
-          "Possible tests",
-          message.candidates.map(qualifiedTestName).join(", "),
-          "test",
-          true,
-        )
+      ? item("Possible tests", message.candidates.map(qualifiedTestName).join(", "), "test", true)
       : null,
     item("From", message.from ?? "(unknown)"),
     item("To", formatRecipients(message.to)),
@@ -482,7 +496,12 @@ function tabs(message, view, handlers) {
       role: "tablist",
       "aria-label": "Message views",
       onKeydown: (event) => {
-        const moves = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: keys.length - 1 };
+        const moves = {
+          ArrowRight: index + 1,
+          ArrowLeft: index - 1,
+          Home: 0,
+          End: keys.length - 1,
+        };
         if (event.altKey || event.ctrlKey || event.metaKey || !(event.key in moves)) {
           return;
         }
@@ -492,7 +511,11 @@ function tabs(message, view, handlers) {
     },
     TABS.map(([tab, label]) => {
       const active = tab === view.tab;
-      const classes = ["detail-tab", active ? "active" : null, hasContent(message, tab) ? null : "no-content"];
+      const classes = [
+        "detail-tab",
+        active ? "active" : null,
+        hasContent(message, tab) ? null : "no-content",
+      ];
       return h(
         "button",
         {
@@ -530,7 +553,11 @@ function tabBody(message, view, handlers) {
         "div",
         { className: "body-with-attachments" },
         message.textBody != null
-          ? h("pre", { className: "text-preview body-content" }, linkedText(message.textBody, message.links))
+          ? h(
+              "pre",
+              { className: "text-preview body-content" },
+              linkedText(message.textBody, message.links),
+            )
           : empty("No text body", "This message does not contain a text body."),
         attachmentsPanel(message),
       );
@@ -564,7 +591,9 @@ function htmlPreview(message, view, handlers) {
       {
         type: "button",
         className:
-          mode === view.previewMode ? "html-preview-mode-button active" : "html-preview-mode-button",
+          mode === view.previewMode
+            ? "html-preview-mode-button active"
+            : "html-preview-mode-button",
         "aria-pressed": String(mode === view.previewMode),
         dataset: { mode },
         onClick: () => {
@@ -573,7 +602,9 @@ function htmlPreview(message, view, handlers) {
           shell.className = `html-preview-frame-shell ${mode}`;
           for (const button of buttons) {
             const active = button.dataset.mode === mode;
-            button.className = active ? "html-preview-mode-button active" : "html-preview-mode-button";
+            button.className = active
+              ? "html-preview-mode-button active"
+              : "html-preview-mode-button";
             button.setAttribute("aria-pressed", String(active));
           }
           handlers.onPreviewMode(mode);
@@ -613,7 +644,10 @@ function cidStatus(cidImages) {
           "span",
           null,
           "Missing inline images: ",
-          missing.map((contentId, index) => [index > 0 ? ", " : null, h("code", { text: contentId })]),
+          missing.map((contentId, index) => [
+            index > 0 ? ", " : null,
+            h("code", { text: contentId }),
+          ]),
         )
       : null,
     notShown.length > 0
@@ -711,7 +745,9 @@ function attachmentItem(attachment) {
     h(
       "div",
       { className: "attachment-actions" },
-      attachment.downloadUrl != null ? downloadButton("Download", attachment.downloadUrl, name, status) : null,
+      attachment.downloadUrl != null
+        ? downloadButton("Download", attachment.downloadUrl, name, status)
+        : null,
       status,
     ),
     attachment.previewAvailable ? preview(attachment, attachment.previewKind) : null,
@@ -726,7 +762,12 @@ function mediaType(contentType) {
 
 function preview(attachment, kind) {
   const content = h("div");
-  const details = h("details", { className: "attachment-preview" }, h("summary", { text: "Preview" }), content);
+  const details = h(
+    "details",
+    { className: "attachment-preview" },
+    h("summary", { text: "Preview" }),
+    content,
+  );
   let loaded = false;
   details.addEventListener("toggle", async () => {
     if (!details.open || loaded) {
@@ -745,7 +786,13 @@ function preview(attachment, kind) {
             alt: attachment.fileName ?? "",
             onError: () => {
               loaded = false;
-              replace(content, note("The image could not be loaded. Close and open the preview to try again.", true));
+              replace(
+                content,
+                note(
+                  "The image could not be loaded. Close and open the preview to try again.",
+                  true,
+                ),
+              );
             },
           }),
         ),
@@ -811,7 +858,10 @@ function linkedText(text, links) {
   let position = 0;
   for (const [start, end] of ranges) {
     const url = text.slice(start, end);
-    parts.push(text.slice(position, start), h("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: url }));
+    parts.push(
+      text.slice(position, start),
+      h("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: url }),
+    );
     position = end;
   }
   parts.push(text.slice(position));
@@ -822,7 +872,11 @@ function linksView(message) {
   if (message.links.length === 0) {
     return empty("No links", "This message does not contain links.");
   }
-  return h("div", { className: "links-tab" }, h("ul", { className: "link-list" }, message.links.map(linkItem)));
+  return h(
+    "div",
+    { className: "links-tab" },
+    h("ul", { className: "link-list" }, message.links.map(linkItem)),
+  );
 }
 
 function linkItem(link) {
@@ -912,7 +966,11 @@ function raw(message) {
           "details",
           { className: "source-metadata" },
           h("summary", { text: "MIME structure" }),
-          h("div", { className: "source-part-tree-body" }, h("ul", { className: "mime-tree" }, mimePart(message.partTree))),
+          h(
+            "div",
+            { className: "source-part-tree-body" },
+            h("ul", { className: "mime-tree" }, mimePart(message.partTree)),
+          ),
         )
       : null,
     h("pre", { className: "source-view", text: message.source }),
@@ -937,7 +995,9 @@ function mimePart(part) {
       h("span", { className: "mime-tree-kind", text: part.mediaType }),
       details.map((value) => h("span", { className: "mime-tree-meta", text: value })),
     ),
-    part.children.length > 0 ? h("ul", { className: "mime-tree" }, part.children.map(mimePart)) : null,
+    part.children.length > 0
+      ? h("ul", { className: "mime-tree" }, part.children.map(mimePart))
+      : null,
   );
 }
 
@@ -982,7 +1042,10 @@ function noRecordsView(searched) {
 }
 
 function note(text, error) {
-  return h("p", { className: error ? "attachment-preview-note error" : "attachment-preview-note", text });
+  return h("p", {
+    className: error ? "attachment-preview-note error" : "attachment-preview-note",
+    text,
+  });
 }
 
 // Downloads and previews are not retried automatically, unlike the list and the detail.

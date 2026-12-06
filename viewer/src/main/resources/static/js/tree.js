@@ -16,11 +16,22 @@ export function renderTree(container, tree, view, handlers) {
   keepingScroll(container, () => {
     const modules = tree?.modules ?? [];
     if (modules.length === 0) {
-      replace(container, h("div", { className: "empty-tree" }, h("p", { text: "No records found yet." })));
+      replace(
+        container,
+        h("div", { className: "empty-tree" }, h("p", { text: "No records found yet." })),
+      );
       return;
     }
     const total = modules.reduce((sum, module) => sum + module.mailCount, 0);
-    const items = [node(ALL, { kind: "all", label: "All messages", mailCount: total }, view, handlers, selections)];
+    const items = [
+      node(
+        ALL,
+        { kind: "all", label: "All messages", mailCount: total },
+        view,
+        handlers,
+        selections,
+      ),
+    ];
     if (modules.length === 1) {
       items.push(...moduleChildren(modules[0], view, handlers, selections));
     } else {
@@ -146,7 +157,8 @@ function moduleChildren(module, view, handlers, selections) {
   const items = [];
   for (const testClass of module.classes) {
     // A class still shows why its nested classes failed, even when only they show its failed setup.
-    const setupFailed = testClass.setupFailure != null && testClass.setupFailure.result !== "aborted";
+    const setupFailed =
+      testClass.setupFailure != null && testClass.setupFailure.result !== "aborted";
     if (!view.failedOnly || testClass.failureCount > 0 || setupFailed) {
       items.push(classNode(module, testClass, view, handlers, selections));
     }
@@ -158,7 +170,13 @@ function moduleChildren(module, view, handlers, selections) {
     const count = module[group].mailCount;
     if (count > 0) {
       items.push(
-        node(groupSelection(module, group, label), { kind: "group", label, mailCount: count }, view, handlers, selections),
+        node(
+          groupSelection(module, group, label),
+          { kind: "group", label, mailCount: count },
+          view,
+          handlers,
+          selections,
+        ),
       );
     }
   }
@@ -239,11 +257,7 @@ function classNode(module, testClass, view, handlers, selections) {
           }),
           markers: testMarkers,
           description: testDescriptions.join(", "),
-          tooltip: [
-            `${test.testClass ?? ""}#${test.testMethod ?? ""}`,
-            result.label,
-            test.error,
-          ]
+          tooltip: [`${test.testClass ?? ""}#${test.testMethod ?? ""}`, result.label, test.error]
             .filter((line) => line != null && line !== "")
             .join("\n"),
         },

@@ -38,6 +38,9 @@ final class DeliveryRecorder {
 
   private final Map<MailFolder, Map<Long, Copy>> copiesByUid = new WeakHashMap<>();
   private final Map<MovingMessage, Transaction> transactions = new WeakHashMap<>();
+  // One transaction per GreenMail instance is enough: GreenMail delivers one mail to all its
+  // recipients before the next, as SmtpManager.send is synchronized. A transaction whose end was
+  // missed is also let go when the next one starts.
   private final Map<UserManager, Transaction> delivering = new WeakHashMap<>();
   private long lastTransactionId;
 

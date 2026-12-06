@@ -30,7 +30,26 @@ services:
     ports:
       - "127.0.0.1:3080:3080"
 
+  # Prettier on the HTML, JavaScript and CSS of the viewer, with the options in .prettierrc.yaml:
+  #   docker compose run --rm prettier           formats the files
+  #   docker compose run --rm prettier --check   only lists the files that it would change
+  prettier:
+    image: node:26-alpine
+    working_dir: /workspace
+    entrypoint:
+      - npx
+      - --yes
+      - prettier@3.10.2
+      - "viewer/src/main/resources/static/**/*.{html,js,css}"
+    command:
+      - --write
+    volumes:
+      - .:/workspace
+      # Prettier is downloaded on the first run only.
+      - npm-cache:/root/.npm
+
 volumes:
+  npm-cache:
   gradle-cache:
   project-cache:
   build-root:

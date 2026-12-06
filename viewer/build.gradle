@@ -4,7 +4,8 @@ plugins {
   alias(libs.plugins.maven.publish)
 }
 
-description = 'Web viewer for the emails recorded by the greenmail-test-viewer JUnit Jupiter extension.'
+description = 'Web viewer for the emails recorded by the greenmail-test-viewer JUnit Jupiter ' +
+    'extension.'
 
 // The plain jar, for the Gradle plugin. The jar with all dependencies goes to GitHub Releases.
 mavenPublishing {

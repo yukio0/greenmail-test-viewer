@@ -100,8 +100,8 @@ const elements = {
 
 const drawn = { runs: "", tree: "", messages: "", problems: "", runInfo: "", searched: "" };
 // Responses to requests that newer ones replaced are dropped. The mails to compare with (diff) and
-// the chosen one (compared) are asked for apart, so that a choice does not drop the lists that a new
-// run updates.
+// the chosen one (compared) are asked for apart, so that a choice does not drop the lists that a
+// new run updates.
 const requests = { refresh: 0, messages: 0, detail: 0, diff: 0, compared: 0 };
 // How many times the records were checked for the selected mail. The mails to compare it with that
 // were asked for before the last check may be out of date.

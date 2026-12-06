@@ -46,7 +46,8 @@ function diffContent(message, diff, ignoreVolatile, handlers) {
   if (!counterparts.comparable) {
     return empty(
       "This message cannot be compared",
-      "Only messages that a test sent, or that a test class sent outside its tests, can be compared with other runs.",
+      "Only messages that a test sent, or that a test class sent outside its tests, can be" +
+        " compared with other runs.",
     );
   }
   if (counterparts.runs.length === 0) {
@@ -118,12 +119,13 @@ function messageField(messages, otherId, handlers) {
       dataset: { focus: "compare-message" },
       onChange: () => handlers.onCompareMessage(messageSelect.value),
     },
-    messages.map((found, index) =>
-      h("option", {
+    messages.map((found, index) => {
+      const subject = found.subject ?? "(no subject)";
+      return h("option", {
         value: found.id,
-        text: `${index + 1}. ${found.subject ?? "(no subject)"} \u2192 ${formatRecipients(found.to)}`,
-      }),
-    ),
+        text: `${index + 1}. ${subject} \u2192 ${formatRecipients(found.to)}`,
+      });
+    }),
   );
   messageSelect.value = otherId ?? "";
   return h(
@@ -173,6 +175,7 @@ function comparison(message, run, diff, ignoreVolatile) {
   }
   const all = sections(other.message, message, ignoreVolatile);
   const changed = all.filter((section) => section.added + section.removed > 0);
+  const otherRun = run == null ? "the other run" : `the run of ${formatDateTime(run.startedAt)}`;
   return h(
     "div",
     { className: "diff-scroll" },
@@ -193,7 +196,7 @@ function comparison(message, run, diff, ignoreVolatile) {
           "span",
           { className: "diff-legend-item removed" },
           h("span", { className: "diff-sign", text: "\u2212" }),
-          `The message of ${run == null ? "the other run" : `the run of ${formatDateTime(run.startedAt)}`}`,
+          `The message of ${otherRun}`,
         ),
         h(
           "span",

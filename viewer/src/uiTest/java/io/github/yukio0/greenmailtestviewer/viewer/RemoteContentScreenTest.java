@@ -17,7 +17,8 @@ class RemoteContentScreenTest extends ScreenTestBase {
   private static final byte[] PIXEL =
       Base64.getDecoder()
           .decode(
-              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAA"
+                  + "SUVORK5CYII=");
 
   private final List<String> requests = new ArrayList<>();
 

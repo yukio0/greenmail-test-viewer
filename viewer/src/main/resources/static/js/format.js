@@ -119,8 +119,10 @@ export function qualifiedTestName(test) {
 // outside tests, such as after @AfterAll.
 export function candidateName(candidate) {
   switch (candidate.phase) {
-    case "outsideTest":
-      return `(Outside tests) \u00b7 ${className(candidate.testClass ?? null, candidate.classDisplayName)}`;
+    case "outsideTest": {
+      const name = className(candidate.testClass ?? null, candidate.classDisplayName);
+      return `(Outside tests) \u00b7 ${name}`;
+    }
     case "outsideClass":
       return "(Outside test classes)";
     default:

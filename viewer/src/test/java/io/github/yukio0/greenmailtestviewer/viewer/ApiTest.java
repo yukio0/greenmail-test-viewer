@@ -59,7 +59,8 @@ class ApiTest {
   private static final byte[] LOGO =
       Base64.getDecoder()
           .decode(
-              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJ"
+                  + "RU5ErkJggg==");
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
   @TempDir Path project;
@@ -457,7 +458,8 @@ class ApiTest {
             "--related",
             "Content-Type: text/html; charset=UTF-8",
             "",
-            "<p><img src=\"cid:logo\" alt=\"Logo\"><img src=\"cid:badge\" alt=\"Badge\">Welcome</p>",
+            "<p><img src=\"cid:logo\" alt=\"Logo\">"
+                + "<img src=\"cid:badge\" alt=\"Badge\">Welcome</p>",
             "--related",
             "Content-Type: multipart/alternative; boundary=\"logo\"",
             "",

@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 class HtmlPreviewScreenTest extends ScreenTestBase {
 
   private static final String PIXEL =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAA"
+          + "SUVORK5CYII=";
 
   private static final Pattern EMBEDDED_IMAGE = Pattern.compile("^url\\(\"data:image/png;base64,");
 

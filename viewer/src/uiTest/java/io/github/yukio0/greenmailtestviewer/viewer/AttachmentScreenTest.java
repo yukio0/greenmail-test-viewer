@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 class AttachmentScreenTest extends ScreenTestBase {
 
   private static final String PIXEL =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAA"
+          + "SUVORK5CYII=";
 
   @BeforeEach
   void writeMail() {

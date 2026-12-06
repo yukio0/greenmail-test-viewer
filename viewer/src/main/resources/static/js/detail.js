@@ -61,7 +61,8 @@ export function renderDetail(container, detail, view, handlers) {
         container,
         empty(
           MESSAGE_GONE,
-          "Its records were deleted, for example when old runs were cleaned up or the build was cleaned. Choose another message.",
+          "Its records were deleted, for example when old runs were cleaned up or the build was" +
+            " cleaned. Choose another message.",
         ),
       );
       return;

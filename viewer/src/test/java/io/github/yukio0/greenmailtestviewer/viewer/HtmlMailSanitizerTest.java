@@ -171,7 +171,8 @@ class HtmlMailSanitizerTest {
         sanitizer.sanitize(
             "<link rel=\"stylesheet\" href=\"https://example.com/mail.css\""
                 + " referrerpolicy=\"unsafe-url\">"
-                + "<img src=\"https://example.com/logo.png\" ReferrerPolicy=\"unsafe-url\" alt=\"\">"
+                + "<img src=\"https://example.com/logo.png\" ReferrerPolicy=\"unsafe-url\""
+                + " alt=\"\">"
                 + "<a href=\"https://example.com/\" referrerpolicy=\"origin\">Shop</a>");
 
     assertThat(sanitized)
@@ -353,7 +354,8 @@ class HtmlMailSanitizerTest {
         sanitizer.sanitize(
             "<style>"
                 + style
-                + "</style><div style=\"background: url(//example.com/2.png); color: green\">x</div>");
+                + "</style>"
+                + "<div style=\"background: url(//example.com/2.png); color: green\">x</div>");
 
     assertThat(sanitized)
         .contains(
@@ -384,7 +386,8 @@ class HtmlMailSanitizerTest {
         sanitizer.sanitize(
             "<center><div role=\"presentation\" data-id=\"7\" aria-hidden=\"true\" width=\"600\">"
                 + "<picture><source srcset=\"cid:logo\"><img src=\"cid:logo\" alt=\"logo\">"
-                + "</picture><svg width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>"
+                + "</picture>"
+                + "<svg width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>"
                 + "<noscript>No scripts</noscript></div></center>");
 
     assertThat(sanitized)
@@ -410,7 +413,8 @@ class HtmlMailSanitizerTest {
                 + "<link rel=\"stylesheet\" href=\"javascript:alert(1)\">"
                 + "<link rel=\"dns-prefetch\" href=\"//example.com\">"
                 + "<link rel=\"preload\" href=\"https://example.com/a.js\" as=\"script\">"
-                + "<a href=\"https://example.com/page\" ping=\"https://example.com/ping\">Page</a>");
+                + "<a href=\"https://example.com/page\" ping=\"https://example.com/ping\">"
+                + "Page</a>");
 
     assertThat(sanitized)
         .isEqualTo(

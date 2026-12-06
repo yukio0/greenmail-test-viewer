@@ -1,4 +1,5 @@
-# Builds and tests on Linux and Windows. A second job runs the UI tests, which build leaves out.
+# Builds and tests on Linux and Windows. A second job runs the UI tests, which build leaves out, and
+# a third checks the formatting of the HTML, JavaScript and CSS, which Gradle does not format.
 name: Build
 
 on:
@@ -131,3 +132,15 @@ jobs:
             viewer/build/reports/uiTest/
             viewer/build/test-results/uiTest*/
           retention-days: 7
+
+  format:
+    name: Formatting of the viewer UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # The same Prettier and options as on a developer machine, from compose.yaml. It lists the
+      # files to format with: docker compose run --rm prettier
+      - name: Check the HTML, JavaScript and CSS
+        run: docker compose run --rm -T prettier --check

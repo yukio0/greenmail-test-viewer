@@ -27,6 +27,8 @@ The notable changes in each version of GreenMail Test Viewer.
   **Show more** button of the list, keep the focus, and a download of the `.eml` that fails
   meanwhile still tells why. Before, the focus was lost each time a test of the same run sent an
   email or the result of the test changed.
+- The edges that resize the panes tell screen readers the current width or height of their pane.
+  Before, they told it only after it was changed with them, and no longer after a double-click.
 - Shows a class among the possible tests of an `(Ambiguous)` email as `(Outside tests)`, such as
   `(Outside tests) · OrderTest`, when the extension of this version or later recorded it so.
 - Does not follow links or junctions inside a directory with records, so that a link put there

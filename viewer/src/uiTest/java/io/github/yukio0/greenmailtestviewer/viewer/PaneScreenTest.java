@@ -2,6 +2,7 @@ package io.github.yukio0.greenmailtestviewer.viewer;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.Locator;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +32,32 @@ class PaneScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void eachResizerTellsTheSizeOfItsPane() {
+    writeRun();
+    open(1920, 1000);
+    Locator tree = page.locator("[data-resize=tree]");
+    assertThat(tree).hasAttribute("aria-valuenow", rounded(width(".tree-pane")));
+    assertThat(page.locator("[data-resize=list]"))
+        .hasAttribute("aria-valuenow", rounded(width(".message-list-pane")));
+
+    tree.focus();
+    page.keyboard().press("End");
+    assertThat(tree).hasAttribute("aria-valuenow", "640");
+    tree.dblclick();
+    assertThat(tree).hasAttribute("aria-valuenow", "340");
+
+    page.setViewportSize(1000, 800);
+    assertThat(tree).hasAttribute("aria-valuenow", rounded(width(".tree-pane")));
+
+    page.setViewportSize(900, 800);
+    card("Invoice 42").click();
+    Locator topResizer = page.locator("[data-resize=top]");
+    assertThat(topResizer).isVisible();
+    assertThat(topResizer)
+        .hasAttribute("aria-valuenow", rounded(top(".message-detail-pane") - top("#layout")));
+  }
+
+  @Test
   void aNarrowScreenShowsTheDetailBelowOnlyWhenSomethingIsSelected() {
     writeRun();
     open(900, 800);
@@ -54,6 +81,10 @@ class PaneScreenTest extends ScreenTestBase {
     var value = item.locator("dd").boundingBox();
     Assertions.assertThat(value.y).isCloseTo(name.y, Assertions.within(2.0));
     Assertions.assertThat(value.x).isGreaterThan(name.x + name.width);
+  }
+
+  private static String rounded(double size) {
+    return String.valueOf(Math.round(size));
   }
 
   private double width(String selector) {

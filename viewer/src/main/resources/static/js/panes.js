@@ -17,17 +17,19 @@ export function setUpPaneResizers(layout) {
       layout.style.setProperty(pane.variable, `${sizes[name]}px`);
     }
   }
-  for (const handle of layout.querySelectorAll("[data-resize]")) {
+  const handles = [...layout.querySelectorAll("[data-resize]")];
+  // Each pane also changes size with the window and with what the layout shows.
+  const observer = new ResizeObserver(() => handles.forEach((handle) => showSize(layout, handle)));
+  observer.observe(layout);
+  for (const handle of handles) {
     const name = handle.dataset.resize ?? "";
     const pane = PANES[name];
-    const element = handle.parentElement;
     handle.setAttribute("aria-valuemin", String(pane.min));
     handle.setAttribute("aria-valuemax", String(pane.max));
+    observer.observe(handle.parentElement);
+    showSize(layout, handle);
 
-    const current = () => {
-      const box = element.getBoundingClientRect();
-      return pane.axis === "x" ? box.width : box.top - layout.getBoundingClientRect().top;
-    };
+    const current = () => paneSize(layout, handle);
     const resize = (size) => {
       const max =
         pane.axis === "x"
@@ -35,7 +37,7 @@ export function setUpPaneResizers(layout) {
           : Math.min(pane.max, layout.clientHeight - MIN_REST.y);
       const clamped = Math.round(Math.max(pane.min, Math.min(max, size)));
       layout.style.setProperty(pane.variable, `${clamped}px`);
-      handle.setAttribute("aria-valuenow", String(clamped));
+      showSize(layout, handle);
       sizes[name] = clamped;
     };
 
@@ -80,9 +82,25 @@ export function setUpPaneResizers(layout) {
     handle.addEventListener("dblclick", () => {
       layout.style.removeProperty(pane.variable);
       delete sizes[name];
-      handle.removeAttribute("aria-valuenow");
+      showSize(layout, handle);
       save(sizes);
     });
+  }
+}
+
+// The width of the pane of the handle, or for the top pane its height.
+function paneSize(layout, handle) {
+  const box = handle.parentElement.getBoundingClientRect();
+  return PANES[handle.dataset.resize ?? ""].axis === "x"
+    ? box.width
+    : box.top - layout.getBoundingClientRect().top;
+}
+
+// The size that the pane has, which a separator that can take the focus must tell. A hidden handle
+// is left as it is, as its pane has no size then.
+function showSize(layout, handle) {
+  if (handle.offsetParent != null) {
+    handle.setAttribute("aria-valuenow", String(Math.round(paneSize(layout, handle))));
   }
 }
 

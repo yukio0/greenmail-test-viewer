@@ -17,7 +17,8 @@ import {
   testResults,
 } from "./tree.js";
 
-const POLL_INTERVAL_MS = 3000;
+// The viewer checks the files twice a second, so new emails appear within about a second.
+const POLL_INTERVAL_MS = 1000;
 const TITLE = document.title;
 const SEARCH_DELAY_MS = 250;
 const ORDER_STORAGE_KEY = "greenmail-test-viewer.list-order";

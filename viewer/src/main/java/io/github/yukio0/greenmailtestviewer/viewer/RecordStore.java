@@ -39,12 +39,14 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Keeps the records of all output directories up to date by looking for output directories every
- * few tens of seconds and for changed files every few seconds, rather than with a WatchService,
- * which does not work on all file systems. Requests read an immutable {@link Snapshot}.
+ * few tens of seconds and for changed files twice a second, rather than with a WatchService, which
+ * does not work on all file systems. Requests read an immutable {@link Snapshot}.
  */
 final class RecordStore implements AutoCloseable {
 
-  static final Duration SCAN_INTERVAL = Duration.ofSeconds(2);
+  // A scan reads only the modification times of the run.json and the folders of each run, and then
+  // the files that changed, so it can run often and new emails appear soon after a test sends them.
+  static final Duration SCAN_INTERVAL = Duration.ofMillis(500);
   static final Duration DISCOVERY_INTERVAL = Duration.ofSeconds(30);
 
   private static final int READ_AHEAD_THREADS = 8;

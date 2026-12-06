@@ -115,16 +115,33 @@ public final class GreenMailTestViewerExtension
   }
 
   @Override
+  public void interceptBeforeEachMethod(
+      Invocation<Void> invocation,
+      ReflectiveInvocationContext<Method> invocationContext,
+      ExtensionContext extensionContext)
+      throws Throwable {
+    // GreenMail that other extensions start in their beforeEach, after this extension's, is found
+    // only now. Recording starts before each @BeforeEach method, so that the mails it deletes are
+    // recorded too.
+    startRecordingTest(extensionContext);
+    invocation.proceed();
+  }
+
+  @Override
   public void beforeTestExecution(ExtensionContext context) {
-    // GreenMail started by @BeforeEach or by other extensions is found only now. Recording starts
-    // here at the latest, so that the mails of the test method can be distinguished by their SMTP
-    // transaction.
+    // GreenMail started by @BeforeEach, or by other extensions in a class without @BeforeEach, is
+    // found only now. Recording starts here at the latest, so that the mails of the test method can
+    // be distinguished by their SMTP transaction.
+    startRecordingTest(context);
+  }
+
+  private static void startRecordingTest(ExtensionContext methodContext) {
     record(
-        context,
+        methodContext,
         () -> {
-          List<GreenMailOperations> greenMails = testGreenMails(context);
+          List<GreenMailOperations> greenMails = testGreenMails(methodContext);
           startRecording(greenMails);
-          startTest(context, greenMails);
+          startTest(methodContext, greenMails);
         });
   }
 

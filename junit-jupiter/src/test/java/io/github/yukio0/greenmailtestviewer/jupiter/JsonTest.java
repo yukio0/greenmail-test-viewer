@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -39,6 +40,22 @@ class JsonTest {
 
     assertThat(parsed.path("value").asText()).isEqualTo(tricky);
     assertThat(Json.write(object)).contains("\\u0001").contains("\\u2028").contains("日本語");
+  }
+
+  @Test
+  void keepsTheHalfOfACharacterWhoseOtherHalfIsMissing() throws Exception {
+    // As in a text cut in the middle of an emoji.
+    char high = "😀".charAt(0);
+    char low = "😀".charAt(1);
+    String broken = "cut " + high + " and " + low + " " + low + high + ", whole 😀";
+    Map<String, Object> object = new LinkedHashMap<>();
+    object.put("value", broken);
+
+    // As RunWriter writes the files.
+    byte[] written = Json.write(object).getBytes(StandardCharsets.UTF_8);
+
+    assertThat(new ObjectMapper().readTree(written).path("value").asText()).isEqualTo(broken);
+    assertThat(new String(written, StandardCharsets.UTF_8)).contains("whole 😀");
   }
 
   @Test

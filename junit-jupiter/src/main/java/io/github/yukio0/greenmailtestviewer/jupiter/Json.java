@@ -119,8 +119,9 @@ final class Json {
           out.append("\\t");
           break;
         default:
-          // Also escapes the line separators that break JavaScript parsers.
-          if (c < 0x20 || c == '\u2028' || c == '\u2029') {
+          // Also escapes the line separators that break JavaScript parsers, and the halves of
+          // characters that UTF-8 cannot encode.
+          if (c < 0x20 || c == '\u2028' || c == '\u2029' || isLoneSurrogate(value, i)) {
             out.append(String.format("\\u%04x", (int) c));
           } else {
             out.append(c);
@@ -128,6 +129,19 @@ final class Json {
       }
     }
     out.append('"');
+  }
+
+  // A half of a character whose other half is missing, as in a text cut in the middle of an emoji.
+  // UTF-8 would write a question mark in its place.
+  private static boolean isLoneSurrogate(String value, int index) {
+    char c = value.charAt(index);
+    if (Character.isHighSurrogate(c)) {
+      return index + 1 == value.length() || !Character.isLowSurrogate(value.charAt(index + 1));
+    }
+    if (Character.isLowSurrogate(c)) {
+      return index == 0 || !Character.isHighSurrogate(value.charAt(index - 1));
+    }
+    return false;
   }
 
   private static void indent(StringBuilder out, int depth) {

@@ -374,6 +374,37 @@ class DiffScreenTest extends ScreenTestBase {
     assertThat(text.locator(".diff-line").first()).isFocused();
   }
 
+  @Test
+  void namesEveryHeaderThatItLeavesOut() {
+    welcomeRun("run1", "10", resentWelcomeMail("10"));
+    welcomeRun("run2", "11", resentWelcomeMail("11"));
+    open();
+    page.locator("#run-select").selectOption(new SelectOption().setIndex(1));
+    card("Welcome aboard").click();
+    tab("Diff").click();
+
+    String ignored =
+        "Date, Message-ID, Received, Resent-Date, Resent-Message-ID and MIME boundaries";
+    assertThat(tabPanel()).containsText("No differences, leaving out " + ignored + ".");
+    assertThat(page.locator(".diff-option"))
+        .hasAttribute("title", "Leaves out " + ignored + ", which differ in every message.");
+    page.getByLabel("Ignore headers that change every time").uncheck();
+    assertThat(section("Headers")).containsText("+4");
+  }
+
+  // Sent again, at a time and with an ID that differ in every run, as well as the welcome mail's.
+  private static byte[] resentWelcomeMail(String hour) {
+    String resent =
+        "Resent-Date: Sun, 1 Nov 2026 "
+            + hour
+            + ":30:00 +0000\r\n"
+            + "Resent-Message-ID: <resent-"
+            + hour
+            + "@example.com>\r\n";
+    return (resent + new String(welcomeMail(hour, "1234"), StandardCharsets.UTF_8))
+        .getBytes(StandardCharsets.UTF_8);
+  }
+
   // 200 unchanged lines, and then the changed line.
   private static List<String> manyLinesThenCode(String code) {
     List<String> lines = new ArrayList<>();

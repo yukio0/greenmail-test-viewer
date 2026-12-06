@@ -5,10 +5,12 @@ import { formatBytes, formatDateTime, formatRecipients, resultMarker } from "./f
 
 const CONTEXT_LINES = 3;
 
-// Headers that differ in every mail, whatever the test sends.
-const VOLATILE_HEADERS = new Set(["date", "message-id", "received", "resent-date", "resent-message-id"]);
+// Headers that differ in every mail, whatever the test sends. The text that says what is left out
+// names them all.
+const VOLATILE_NAMES = ["Date", "Message-ID", "Received", "Resent-Date", "Resent-Message-ID"];
+const VOLATILE_HEADERS = new Set(VOLATILE_NAMES.map((name) => name.toLowerCase()));
 const BOUNDARY = /(boundary=)("[^"]*"|[^;\s]+)/gi;
-const IGNORED = "Date, Message-ID, Received and MIME boundaries";
+const IGNORED = `${VOLATILE_NAMES.join(", ")} and MIME boundaries`;
 
 // The comparison of the same two mails, which the tab draws again, such as when the records are
 // checked: its sections, computed again only if their texts change, the sections that the user

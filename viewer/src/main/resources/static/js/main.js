@@ -7,7 +7,15 @@ import { h, replace } from "./dom.js";
 import { formatDateTime, toErrorMessage } from "./format.js";
 import { focusCard, renderList, scrollToNew } from "./list.js";
 import { setUpPaneResizers } from "./panes.js";
-import { ALL, failureCount, findNode, findSelection, findTest, renderTree } from "./tree.js";
+import {
+  ALL,
+  failureCount,
+  findNode,
+  findSelection,
+  findTest,
+  renderTree,
+  testResults,
+} from "./tree.js";
 
 const POLL_INTERVAL_MS = 3000;
 const TITLE = document.title;
@@ -29,8 +37,10 @@ const state = {
   tree: null,
   selection: ALL,
   pendingNode: null,
-  // The test from a link that the extension logs, looked up at each refresh until it is found.
+  // The test from a link that the extension logs, looked up at each refresh until it is found, and
+  // the name of the run in which it failed.
   pendingTest: null,
+  pendingTestRun: null,
   awaitingTree: false,
   revealNode: false,
   collapsed: new Set(),
@@ -126,10 +136,11 @@ async function refresh() {
 }
 
 async function refreshFor(request) {
-  const [runs, shown] = await Promise.all([api.runs(), loadTree(state.run)]);
+  const [runs, latest] = await Promise.all([api.runs(), loadTree(state.run)]);
   if (request !== requests.refresh) {
     return false;
   }
+  let shown = latest;
   hideError();
   if (shown.run !== state.run) {
     state.run = shown.run;
@@ -137,6 +148,14 @@ async function refreshFor(request) {
     saveUrl(false);
   }
   state.runs = runs;
+  const linkedRun = runOfLink(shown.tree);
+  if (linkedRun != null) {
+    shown = await loadTree(linkedRun);
+    if (request !== requests.refresh) {
+      return false;
+    }
+    state.run = shown.run;
+  }
   state.tree = shown.tree;
   resolveSelection();
   drawRuns();
@@ -161,6 +180,25 @@ async function loadTree(run) {
   }
 }
 
+// The link to a failed test names the run in which it failed. That run is shown on its own when the
+// latest result of the test is from another run, such as after the tests ran again. Until the run
+// is read, and once it is no longer kept, the latest result is shown.
+function runOfLink(tree) {
+  const name = state.pendingTestRun;
+  if (state.pendingTest == null || name == null || state.run !== "") {
+    return null;
+  }
+  for (const result of testResults(tree, state.pendingTest)) {
+    const module = (state.runs?.modules ?? []).find((found) => found.id === result.source);
+    const run = module?.runs.find((found) => found.name === name);
+    if (run != null) {
+      state.pendingTestRun = null;
+      return run.id === result.runId ? null : run.id;
+    }
+  }
+  return null;
+}
+
 function resolveSelection() {
   state.awaitingTree = false;
   if (state.pendingTest != null) {
@@ -170,6 +208,7 @@ function resolveSelection() {
     }
     state.selection = test;
     state.pendingTest = null;
+    state.pendingTestRun = null;
     state.pendingNode = null;
     state.revealNode = true;
     saveUrl(false);
@@ -589,6 +628,7 @@ function applyUrl() {
   state.run = params.get("run") ?? "";
   state.pendingNode = params.get("node") ?? ALL.key;
   state.pendingTest = params.get("test");
+  state.pendingTestRun = params.get("runName");
   state.awaitingTree = true;
   state.failedOnly = params.get("failed") === "1";
   // A link to a comparison opens the Diff tab.
@@ -623,6 +663,9 @@ function saveUrl(push) {
   const node = state.pendingNode ?? state.selection.key;
   if (state.pendingTest != null) {
     params.set("test", state.pendingTest);
+    if (state.pendingTestRun != null) {
+      params.set("runName", state.pendingTestRun);
+    }
   } else if (node !== ALL.key) {
     params.set("node", node);
   }
@@ -686,6 +729,7 @@ const treeHandlers = {
     state.selection = selection;
     state.pendingNode = null;
     state.pendingTest = null;
+    state.pendingTestRun = null;
     saveUrl(true);
     drawTree();
     elements.list.scrollTop = 0;
@@ -1045,6 +1089,8 @@ async function poll() {
 
 elements.runSelect.addEventListener("change", () => {
   state.run = elements.runSelect.value;
+  // A run chosen while a link waits for its test is kept.
+  state.pendingTestRun = null;
   state.pendingNode = state.selection.key;
   saveUrl(true);
   refresh().catch(showFailure);

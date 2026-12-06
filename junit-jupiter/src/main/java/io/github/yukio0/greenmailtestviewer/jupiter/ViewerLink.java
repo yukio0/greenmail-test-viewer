@@ -16,7 +16,11 @@ final class ViewerLink {
 
   private ViewerLink() {}
 
-  static Optional<String> forTest(Optional<String> configured, String uniqueId) {
+  /**
+   * The link to the result of the test in the run, so that it still opens this result after the
+   * tests run again. The viewer opens the latest result when the run is no longer kept.
+   */
+  static Optional<String> forTest(Optional<String> configured, String uniqueId, String runName) {
     String url = configured.map(String::trim).orElse(DEFAULT_URL);
     if (url.isEmpty() || url.toLowerCase(Locale.ROOT).equals(NONE)) {
       return Optional.empty();
@@ -24,6 +28,11 @@ final class ViewerLink {
     while (url.endsWith("/")) {
       url = url.substring(0, url.length() - 1);
     }
-    return Optional.of(url + "/#test=" + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8));
+    return Optional.of(
+        url
+            + "/#test="
+            + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8)
+            + "&runName="
+            + URLEncoder.encode(runName, StandardCharsets.UTF_8));
   }
 }

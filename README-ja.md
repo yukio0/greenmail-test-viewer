@@ -189,7 +189,7 @@ java -jar greenmail-test-viewer.jar --open
 INFO: sendsWelcomeMail() failed. See its emails in GreenMail Test Viewer: http://127.0.0.1:3080/#test=...
 ```
 
-開くと、そのテストの結果、エラー、メールが見られます。ビューアを別の場所で動かしているときは、`greenmail.testviewer.viewer-url` を設定します（[設定](#設定)を参照）。Gradle では、[拡張のログ](#拡張のログ)の設定をしたときだけ、リンクがコンソールに出ます。
+開くと、そのテストが失敗した実行での結果、エラー、メールが見られます。テストをもう一度実行した後でも同じです。その実行がもう残っていなければ、そのテストの最新の結果を開きます。ビューアを別の場所で動かしているときは、`greenmail.testviewer.viewer-url` を設定します（[設定](#設定)を参照）。Gradle では、[拡張のログ](#拡張のログ)の設定をしたときだけ、リンクがコンソールに出ます。
 
 ## フィールドにない GreenMail を登録する
 

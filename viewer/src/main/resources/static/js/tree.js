@@ -126,6 +126,21 @@ export function findTest(tree, uniqueId) {
   return found;
 }
 
+// The module and the run of each latest result of the test.
+export function testResults(tree, uniqueId) {
+  const results = [];
+  for (const module of tree?.modules ?? []) {
+    for (const testClass of module.classes) {
+      for (const test of testClass.tests) {
+        if (test.uniqueId === uniqueId) {
+          results.push({ source: module.id, runId: test.run?.id ?? null });
+        }
+      }
+    }
+  }
+  return results;
+}
+
 export function findSelection(tree, key) {
   if (key === ALL.key) {
     return ALL;

@@ -937,9 +937,10 @@ class FailuresAndConstraintsTest {
     }
 
     @Test
-    void aFailedDynamicTestLogsTheLinkToItsMailsInTheViewer() {
+    void aFailedDynamicTestLogsTheLinkToItsMailsInTheViewer() throws IOException {
       try (CapturedLogs logs = new CapturedLogs(GreenMailTestViewerExtension.class)) {
         run(Collections.emptyMap(), false, DynamicTestsSample.class);
+        String runName = RecordedRun.read(outputDirectory).runDirectory().getFileName().toString();
 
         String uniqueId = factory + "/[test-factory:signup()]/[dynamic-test:#2]";
         assertThat(logs.infos())
@@ -947,7 +948,11 @@ class FailuresAndConstraintsTest {
             .anySatisfy(message ->
                 assertThat(message)
                     .startsWith("fails failed.")
-                    .endsWith("#test=" + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8)));
+                    .endsWith(
+                        "#test="
+                            + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8)
+                            + "&runName="
+                            + runName));
       }
     }
 
@@ -974,9 +979,10 @@ class FailuresAndConstraintsTest {
     private static final String LINK = "GreenMail Test Viewer";
 
     @Test
-    void aFailedTestLogsTheLinkToItsMailsInTheViewer() {
+    void aFailedTestLogsTheLinkToItsMailsInTheViewer() throws IOException {
       try (CapturedLogs logs = new CapturedLogs(GreenMailTestViewerExtension.class)) {
         run(Collections.emptyMap(), false, LifecycleFailureSamples.BeforeEachFails.class);
+        String runName = RecordedRun.read(outputDirectory).runDirectory().getFileName().toString();
 
         String uniqueId =
             "[engine:junit-jupiter]/[class:"
@@ -989,7 +995,9 @@ class FailuresAndConstraintsTest {
             .startsWith("neverRuns() failed.")
             .endsWith(
                 "http://127.0.0.1:3080/#test="
-                    + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8));
+                    + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8)
+                    + "&runName="
+                    + runName);
       }
     }
 

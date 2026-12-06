@@ -236,9 +236,11 @@ of the test:
 INFO: sendsWelcomeMail() failed. See its emails in GreenMail Test Viewer: http://127.0.0.1:3080/#test=...
 ```
 
-Open it to see the result, the error and the emails of the test. If the viewer runs elsewhere, set
-`greenmail.testviewer.viewer-url` (see [Configuration](#configuration)). Gradle shows the link on
-the console only with the setting in [Extension logs](#extension-logs).
+Open it to see the result, the error and the emails of the test in the run in which it failed, also
+after the tests ran again. Once that run is no longer kept, the link opens the latest result of the
+test. If the viewer runs elsewhere, set `greenmail.testviewer.viewer-url` (see
+[Configuration](#configuration)). Gradle shows the link on the console only with the setting in
+[Extension logs](#extension-logs).
 
 ## Registering a GreenMail instance that is not in a field
 

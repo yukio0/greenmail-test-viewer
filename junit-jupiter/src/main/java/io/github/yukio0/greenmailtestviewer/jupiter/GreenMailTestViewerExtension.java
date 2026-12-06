@@ -402,9 +402,10 @@ public final class GreenMailTestViewerExtension
 
   private static void writeResult(ReportedResult reported) throws IOException {
     ExtensionContext context = reported.context;
-    writer(context).writeTestResult(reported.test, reported.result, reported.error);
+    RunWriter writer = writer(context);
+    writer.writeTestResult(reported.test, reported.result, reported.error);
     if ("failed".equals(reported.result)) {
-      logViewerLink(context);
+      logViewerLink(context, writer.runDirectory().getFileName().toString());
     }
   }
 
@@ -600,10 +601,11 @@ public final class GreenMailTestViewerExtension
     return execution(context).writer(outputDirectory, keepRuns);
   }
 
-  private static void logViewerLink(ExtensionContext context) {
+  private static void logViewerLink(ExtensionContext context, String runName) {
     ViewerLink.forTest(
             context.getConfigurationParameter(ViewerLink.CONFIGURATION_PARAMETER),
-            context.getUniqueId())
+            context.getUniqueId(),
+            runName)
         .ifPresent(link ->
             LOGGER.log(
                 Level.INFO,

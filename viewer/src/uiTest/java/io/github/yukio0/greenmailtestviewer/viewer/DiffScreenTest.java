@@ -4,13 +4,19 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.SelectOption;
 import io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.RunFiles;
+import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class DiffScreenTest extends ScreenTestBase {
@@ -166,6 +172,69 @@ class DiffScreenTest extends ScreenTestBase {
     assertThat(firstLine).containsText("Line 1");
   }
 
+  @Test
+  void goingBackShowsTheComparisonInTheUrlWhenTheMailLeftIsAnsweredLate() {
+    for (String[] run :
+        new String[][] {{"run1", "10", "1111"}, {"run2", "11", "2222"}, {"run3", "12", "3333"}}) {
+      String time = "2026-11-01T" + run[1] + ":00";
+      RunFiles files = output.run(run[0], time + ":00.000Z");
+      files.testMail(SIGNUP, "sendsWelcome", welcomeMail(run[1], run[2]), time + ":01.000Z");
+      files.test(SIGNUP, "sendsWelcome", "passed", time + ":02.000Z");
+      files.testMail(SIGNUP, "sendsReminder", "Friendly reminder", time + ":03.000Z");
+      files.test(SIGNUP, "sendsReminder", "passed", time + ":04.000Z");
+      files.finish(time + ":05.000Z");
+    }
+    open();
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    runSelect().selectOption(new SelectOption().setIndex(1));
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+    assertThat(page).hasURL(Pattern.compile("compare="));
+    String welcome = hashParam("message");
+    String compared = hashParam("compare");
+
+    // Back is pressed while the reminder waits for the mails to compare it with, and they arrive
+    // while the welcome mail is loaded.
+    List<Route> waiting = new ArrayList<>();
+    AtomicReference<Predicate<String>> held =
+        new AtomicReference<>(url -> url.endsWith("/counterparts"));
+    page.route(
+        "**/api/messages/**",
+        route -> {
+          if (held.get().test(route.request().url())) {
+            waiting.add(route);
+          } else {
+            route.resume();
+          }
+        });
+    card("Friendly reminder").click();
+    page.waitForCondition(() -> waiting.size() == 1);
+    held.set(url -> url.endsWith("/api/messages/" + welcome));
+    page.goBack();
+    page.waitForCondition(() -> waiting.size() == 2);
+    held.set(url -> false);
+    page.waitForResponse(
+        response -> response.url().endsWith("/counterparts"), waiting.get(0)::resume);
+    // Lets the page read the answer for the reminder.
+    page.evaluate("() => new Promise((resolve) => setTimeout(resolve, 100))");
+    waiting.get(1).resume();
+
+    assertThat(tab("Diff")).hasAttribute("aria-selected", "true");
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+    assertThat(section("Text").locator(".diff-line.added mark")).hasText("3333");
+    Assertions.assertThat(hashParam("compare")).isEqualTo(compared);
+  }
+
+  private String hashParam(String name) {
+    String hash = URI.create(page.url()).getRawFragment();
+    for (String param : hash.split("&")) {
+      if (param.startsWith(name + "=")) {
+        return URLDecoder.decode(param.substring(name.length() + 1), StandardCharsets.UTF_8);
+      }
+    }
+    throw new AssertionError("No " + name + " in " + page.url());
+  }
+
   // The changed line has 10 unchanged lines before it and 5 after it.
   private void longWelcomeRun(String name, String hour, String code) {
     List<String> lines = new ArrayList<>();
@@ -176,16 +245,26 @@ class DiffScreenTest extends ScreenTestBase {
     for (int i = 11; i <= 15; i++) {
       lines.add("Line " + i);
     }
-    welcomeRun(name, hour, lines);
+    welcomeRun(name, hour, welcomeMail(hour, lines));
   }
 
   private void welcomeRun(String name, String hour, String code) {
-    welcomeRun(name, hour, List.of("Hello Taro,", "Your code is " + code + ".", "See you soon."));
+    welcomeRun(name, hour, welcomeMail(hour, code));
   }
 
-  private void welcomeRun(String name, String hour, List<String> body) {
+  private void welcomeRun(String name, String hour, byte[] mail) {
     String time = "2026-11-01T" + hour + ":00";
     RunFiles run = output.run(name, time + ":00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", mail, time + ":01.000Z");
+    run.test(SIGNUP, "sendsWelcome", "passed", time + ":02.000Z");
+    run.finish(time + ":03.000Z");
+  }
+
+  private static byte[] welcomeMail(String hour, String code) {
+    return welcomeMail(hour, List.of("Hello Taro,", "Your code is " + code + ".", "See you soon."));
+  }
+
+  private static byte[] welcomeMail(String hour, List<String> body) {
     List<String> lines =
         new ArrayList<>(
             List.of(
@@ -199,10 +278,7 @@ class DiffScreenTest extends ScreenTestBase {
                 ""));
     lines.addAll(body);
     lines.add("");
-    String mail = String.join("\r\n", lines);
-    run.testMail(SIGNUP, "sendsWelcome", mail.getBytes(StandardCharsets.UTF_8), time + ":01.000Z");
-    run.test(SIGNUP, "sendsWelcome", "passed", time + ":02.000Z");
-    run.finish(time + ":03.000Z");
+    return String.join("\r\n", lines).getBytes(StandardCharsets.UTF_8);
   }
 
   private Locator section(String title) {

@@ -302,8 +302,20 @@ async function showMore() {
   await loadMessages();
 }
 
-async function selectMessage(id, push) {
+// Selects another mail, or none. The answers about the mails to compare the previous one with are
+// dropped, as they would take the comparison that the URL asks for the new one. The previous mail
+// asks for them again if it is shown again.
+function setMessageId(id) {
+  if (id === state.messageId) {
+    return;
+  }
   state.messageId = id;
+  requests.diff++;
+  state.diff = { ...state.diff, checks: null };
+}
+
+async function selectMessage(id, push) {
+  setMessageId(id);
   state.pendingCompare = null;
   state.newIds.delete(id);
   saveUrl(push);
@@ -319,7 +331,7 @@ async function selectMessage(id, push) {
 }
 
 function clearMessage() {
-  state.messageId = null;
+  setMessageId(null);
   requests.detail++;
   state.detail = { status: "none" };
   saveUrl(false);
@@ -414,7 +426,8 @@ function noDiff(messageId) {
   return {
     messageId,
     status: "none",
-    // The value of recordChecks when the mails to compare with were asked for.
+    // The value of recordChecks when the mails to compare with were asked for, or null if they are
+    // to be asked for again.
     checks: null,
     counterparts: null,
     error: null,
@@ -426,8 +439,9 @@ function noDiff(messageId) {
 }
 
 // Loads the mails that the selected mail can be compared with while the Diff tab is shown, and the
-// chosen one. They are loaded again when forced, such as when the records change, and when the tab is
-// shown after they could not be loaded or after the records were checked while another tab was shown.
+// chosen one. They are loaded again when forced, such as when the records change, and when the tab
+// is shown after they could not be loaded, after the records were checked while another tab was
+// shown, or after another mail was selected.
 async function loadDiff(force = false) {
   const id = state.messageId;
   if (id == null || state.tab !== "diff" || state.detail.status !== "loaded") {
@@ -568,7 +582,7 @@ function applyUrl() {
   }
   const messageId = params.get("message");
   if (messageId !== state.messageId) {
-    state.messageId = messageId;
+    setMessageId(messageId);
     state.revealMessage = true;
     state.checkSelection = true;
     requests.detail++;

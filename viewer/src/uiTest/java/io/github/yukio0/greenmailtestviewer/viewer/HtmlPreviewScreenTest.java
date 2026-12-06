@@ -59,7 +59,8 @@ class HtmlPreviewScreenTest extends ScreenTestBase {
     assertThat(preview.locator("body")).hasCSS("background-image", EMBEDDED_IMAGE);
     assertThat(preview.locator("#attribute")).hasCSS("background-image", EMBEDDED_IMAGE);
     assertThat(preview.locator("#style")).hasCSS("background-image", EMBEDDED_IMAGE);
-    assertThat(detail().locator(".cid-images-status")).hasText("Resolved inline images: 4");
+    // One image, which the mail uses four times.
+    assertThat(detail().locator(".cid-images-status")).hasText("Resolved inline images: 1");
   }
 
   @Test

@@ -131,6 +131,21 @@ class CidImageSourceRewriterTest {
   }
 
   @Test
+  void countsAnImageOnceHoweverManyTimesTheHtmlUsesIt() {
+    CidImageSourceRewriter.Result result =
+        rewriter.rewriteWithReport(
+            "<img src=\"cid:logo\"><img src=\"cid:logo\" srcset=\"cid:logo 2x\">"
+                + "<div style=\"background: url(cid:LOGO)\">a</div>",
+            "message.1",
+            List.of(image("1", "logo", "message.2")),
+            attachment -> "/inline/" + attachment.id());
+
+    assertThat(result.html()).doesNotContain("cid:");
+    assertThat(result.resolvedCount()).isEqualTo(1);
+    assertThat(result.resolvedContentIds()).containsExactly("logo");
+  }
+
+  @Test
   void showsAnImageWithContentRatherThanAnEmptyOne() {
     CidImageSourceRewriter.Result result =
         rewriter.rewriteWithReport(
@@ -178,7 +193,7 @@ class CidImageSourceRewriterTest {
             "<source srcset=\"/api/messages/message-1/attachments/2/inline\">")
         .doesNotContain("cid:");
     assertThat(result.missingContentIds()).containsExactly("missing");
-    assertThat(result.resolvedCount()).isEqualTo(4);
+    assertThat(result.resolvedCount()).isEqualTo(2);
   }
 
   @Test
@@ -231,7 +246,7 @@ class CidImageSourceRewriterTest {
             "<style>body { background-image: url(\"" + url + "\"); }</style>",
             "style=\"background: #fff url(&quot;" + url + "&quot;) no-repeat\"",
             "style=\"background-image: url(&quot;" + url + "&quot;), url(cid:missing)\"");
-    assertThat(result.resolvedCount()).isEqualTo(3);
+    assertThat(result.resolvedCount()).isEqualTo(1);
     assertThat(result.resolvedContentIds()).containsExactly("bg");
     assertThat(result.missingContentIds()).containsExactly("missing");
   }

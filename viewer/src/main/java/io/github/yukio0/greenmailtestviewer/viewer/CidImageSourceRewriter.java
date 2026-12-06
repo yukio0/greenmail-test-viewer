@@ -109,7 +109,6 @@ final class CidImageSourceRewriter {
     }
     return new Result(
         changed ? html(document, withHead) : html,
-        images.resolvedCount,
         new ArrayList<>(images.resolved),
         new ArrayList<>(images.missing),
         new ArrayList<>(images.notShown.values()));
@@ -194,7 +193,6 @@ final class CidImageSourceRewriter {
     final LinkedHashSet<String> resolved = new LinkedHashSet<>();
     final LinkedHashSet<String> missing = new LinkedHashSet<>();
     final LinkedHashMap<String, NotShownImage> notShown = new LinkedHashMap<>();
-    int resolvedCount;
 
     // Among the images with the same Content-ID (which only alternatives of one image may share),
     // picks the one that can be shown and is nearest to the HTML body, or else the first.
@@ -247,7 +245,6 @@ final class CidImageSourceRewriter {
         return null;
       }
       resolved.add(contentId);
-      resolvedCount++;
       return imageSource.apply(attachment);
     }
   }
@@ -276,19 +273,16 @@ final class CidImageSourceRewriter {
 
   static final class Result {
     private final String html;
-    private final int resolvedCount;
     private final List<String> resolvedContentIds;
     private final List<String> missingContentIds;
     private final List<NotShownImage> notShownImages;
 
     Result(
         String html,
-        int resolvedCount,
         List<String> resolvedContentIds,
         List<String> missingContentIds,
         List<NotShownImage> notShownImages) {
       this.html = html;
-      this.resolvedCount = resolvedCount;
       this.resolvedContentIds = List.copyOf(resolvedContentIds);
       this.missingContentIds = List.copyOf(missingContentIds);
       this.notShownImages = List.copyOf(notShownImages);
@@ -298,8 +292,12 @@ final class CidImageSourceRewriter {
       return html;
     }
 
+    /**
+     * The number of images shown, each once however many times the HTML uses it, as the missing and
+     * the images not shown are listed.
+     */
     int resolvedCount() {
-      return resolvedCount;
+      return resolvedContentIds.size();
     }
 
     List<String> resolvedContentIds() {

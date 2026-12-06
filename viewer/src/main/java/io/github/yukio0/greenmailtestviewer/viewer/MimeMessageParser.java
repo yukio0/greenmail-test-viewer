@@ -119,6 +119,9 @@ final class MimeMessageParser {
       Multipart multipart, State state, String path, Part owner) {
     boolean related = matchesMimeType(owner, "multipart/related");
     boolean digest = matchesMimeType(owner, "multipart/digest");
+    // The parts of a multipart/mixed, and of a multipart of a kind not known here, are shown one
+    // after another (RFC 2046), whereas those of an alternative are the same text.
+    boolean joinsTexts = !related && !matchesMimeType(owner, "multipart/alternative");
     String rootContentId = related ? startContentId(owner) : null;
     List<PartTree> children = new ArrayList<>();
     int count;
@@ -149,6 +152,15 @@ final class MimeMessageParser {
     if (root >= 0) {
       bodies.fillFrom(found.get(root));
     }
+    if (joinsTexts) {
+      // A mail in it has a text of its own, which is the text body only when there is no other.
+      for (int i = 0; i < found.size(); i++) {
+        if (!matchesMimeType(parts.get(i), "message/rfc822")) {
+          bodies.textBody = joinLines(bodies.textBody, found.get(i).textBody);
+          found.get(i).textBody = null;
+        }
+      }
+    }
     for (int i = 0; i < found.size(); i++) {
       if (i == root) {
         continue;
@@ -161,6 +173,13 @@ final class MimeMessageParser {
     }
     state.bodies = bodies;
     return children;
+  }
+
+  private static String joinLines(String first, String second) {
+    if (first == null || second == null) {
+      return first == null ? second : first;
+    }
+    return first.endsWith("\n") ? first + second : first + "\n" + second;
   }
 
   // A part of a multipart/digest without a type is a mail (RFC 2046), which Jakarta Mail would read
@@ -220,7 +239,8 @@ final class MimeMessageParser {
 
   private PartTree collectTextPart(
       Part part, State state, String path, boolean isHtml, Object content) {
-    String text = bodyText(part, content);
+    // A blank part is no body, so that it does not hide the text of the parts after it.
+    String text = nonBlank(bodyText(part, content));
     MailPart mailPart = recordPart(part, state, path);
     if (text != null) {
       if (isHtml) {
@@ -239,7 +259,7 @@ final class MimeMessageParser {
     MailPart mailPart = recordPart(part, state, path);
     if (state.bodies.otherTextBody == null) {
       state.bodies.otherTextBody =
-          textContent(content, charsetParameter(effectiveContentType(part)));
+          nonBlank(textContent(content, charsetParameter(effectiveContentType(part))));
     }
     return new PartTree(mailPart, List.of());
   }
@@ -384,11 +404,18 @@ final class MimeMessageParser {
     }
   }
 
+  // From the start of the header when its parameters are broken, so that a broken attachment is not
+  // read as a part of the body.
   private static String safeDisposition(Part part) {
     try {
       return part.getDisposition();
     } catch (Exception e) {
-      return null;
+      String[] header = safeHeader(part, "Content-Disposition");
+      if (header == null || header.length == 0) {
+        return null;
+      }
+      int separator = header[0].indexOf(';');
+      return nonBlank((separator < 0 ? header[0] : header[0].substring(0, separator)).trim());
     }
   }
 

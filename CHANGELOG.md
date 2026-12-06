@@ -14,6 +14,9 @@ The notable changes in each version of GreenMail Test Viewer.
 
 - Does not follow links or junctions inside a directory with records, so that a link put there
   cannot make the viewer read a file elsewhere and serve it, for example as a raw `.eml` download.
+- Shows, and searches, every text of a `multipart/mixed` email in its text body, such as a footer
+  added after the text, rather than only the first. A blank text or HTML part no longer hides the
+  body after it.
 - The **Diff** tab compares an email with the email that the same test sent in another kept run:
   the earlier run by default, or one chosen from a list. It shows what changed in the subject and
   addresses, the text body, the HTML source, the attachments (by their exact size and the SHA-256

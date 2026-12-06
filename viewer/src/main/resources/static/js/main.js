@@ -88,8 +88,10 @@ const elements = {
 };
 
 const drawn = { runs: "", tree: "", messages: "", problems: "", runInfo: "", searched: "" };
-// Responses to requests that newer ones replaced are dropped.
-const requests = { refresh: 0, messages: 0, detail: 0, diff: 0 };
+// Responses to requests that newer ones replaced are dropped. The mails to compare with (diff) and
+// the chosen one (compared) are asked for apart, so that a choice does not drop the lists that a new
+// run updates.
+const requests = { refresh: 0, messages: 0, detail: 0, diff: 0, compared: 0 };
 // How many times the records were checked for the selected mail. The mails to compare it with that
 // were asked for before the last check may be out of date.
 let recordChecks = 0;
@@ -311,6 +313,7 @@ function setMessageId(id) {
   }
   state.messageId = id;
   requests.diff++;
+  requests.compared++;
   state.diff = { ...state.diff, checks: null };
 }
 
@@ -469,7 +472,7 @@ async function loadDiff(force = false) {
       return;
     }
     // A deleted mail shows as gone in its detail. A comparison already shown stays until the viewer
-    // can be reached again.
+    // can be reached again, when the poll asks again for the mails to compare with.
     if ((error instanceof ApiError && error.status === 404) || (state.diff.status === "loaded" && canRetry(error))) {
       return;
     }
@@ -507,7 +510,7 @@ async function loadDiff(force = false) {
     drawDiff();
   }
   if (!keepOther && otherId != null) {
-    await loadCompared(otherId, request);
+    await loadCompared(otherId, ++requests.compared);
   }
 }
 
@@ -528,8 +531,11 @@ function chooseCompared(counterparts, previous) {
   return run == null ? [null, null] : [run.id, run.suggested];
 }
 
+// The mails to compare with that are being asked for keep the choice, which replaces the one that
+// the URL asked for.
 async function selectCompared(runId, otherId) {
-  const request = ++requests.diff;
+  const request = ++requests.compared;
+  state.pendingCompare = null;
   state.diff = { ...state.diff, runId, otherId, other: { status: "loading" } };
   saveUrl(false);
   drawDiff();
@@ -538,7 +544,7 @@ async function selectCompared(runId, otherId) {
 
 async function loadCompared(id, request) {
   const other = await loadDetail(id);
-  if (request !== requests.diff || state.diff.otherId !== id) {
+  if (request !== requests.compared || state.diff.otherId !== id) {
     return;
   }
   state.diff = { ...state.diff, other };
@@ -998,8 +1004,14 @@ async function poll() {
         list: failedList != null,
         detail: () => state.detail.status === "error" && state.detail.retry === true,
       });
+      // The mails to compare with are asked for again if they could not be loaded, or if they were
+      // not loaded since the records were last checked.
       const diff = state.diff;
-      if ((diff.status === "error" && diff.retry) || (diff.other.status === "error" && diff.other.retry)) {
+      if (
+        (diff.status === "error" && diff.retry) ||
+        (diff.other.status === "error" && diff.other.retry) ||
+        (diff.status === "loaded" && diff.checks !== recordChecks)
+      ) {
         await loadDiff(true);
       }
     }

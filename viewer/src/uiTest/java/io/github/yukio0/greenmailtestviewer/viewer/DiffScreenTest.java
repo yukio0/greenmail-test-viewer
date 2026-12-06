@@ -251,6 +251,71 @@ class DiffScreenTest extends ScreenTestBase {
     Assertions.assertThat(hashParam("compare")).isEqualTo(compared);
   }
 
+  @Test
+  void aNewRunIsAddedWhenAnotherIsChosenWhileTheRunsAreAskedFor() {
+    welcomeRun("run1", "10", "1111");
+    welcomeRun("run2", "11", "2222");
+    welcomeRun("run3", "12", "3333");
+    open();
+    page.locator("#run-select").selectOption(new SelectOption().setIndex(1));
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("2222");
+
+    // run1 is chosen while the mails to compare with, which run4 adds to, are on their way.
+    List<Route> waiting = new ArrayList<>();
+    boolean[] hold = {true};
+    page.route(
+        "**/counterparts",
+        route -> {
+          if (hold[0]) {
+            waiting.add(route);
+          } else {
+            route.resume();
+          }
+        });
+    welcomeRun("run4", "13", "4444");
+    readRecordsAgain();
+    page.waitForCondition(() -> !waiting.isEmpty());
+    runSelect().selectOption(new SelectOption().setIndex(1));
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+    hold[0] = false;
+    waiting.get(0).resume();
+
+    assertThat(runSelect().locator("optgroup").nth(1)).hasAttribute("label", "Later runs");
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+  }
+
+  @Test
+  void theRunsAreAskedForAgainWhenTheyCouldNotBeUpdated() {
+    welcomeRun("run1", "10", "1111");
+    welcomeRun("run2", "11", "2222");
+    open();
+    page.locator("#run-select").selectOption(new SelectOption().setIndex(1));
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+
+    // The first request for the mails to compare with, which run3 adds to, fails.
+    int[] asked = {0};
+    page.route(
+        "**/counterparts",
+        route -> {
+          if (asked[0]++ == 0) {
+            route.abort();
+          } else {
+            route.resume();
+          }
+        });
+    welcomeRun("run3", "12", "3333");
+    readRecordsAgain();
+
+    assertThat(runSelect().locator("optgroup").nth(1)).hasAttribute("label", "Later runs");
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+    Assertions.assertThat(asked[0]).isEqualTo(2);
+    forgetFailedRequests();
+  }
+
   private String hashParam(String name) {
     String hash = URI.create(page.url()).getRawFragment();
     for (String param : hash.split("&")) {

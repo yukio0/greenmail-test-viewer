@@ -44,6 +44,8 @@ class DiffScreenTest extends ScreenTestBase {
     assertThat(section("Summary")).containsText("No changes");
     assertThat(section("Headers")).containsText("No changes");
     assertThat(runSelect().locator("optgroup")).hasAttribute("label", "Earlier runs");
+    // The test sent one email, so there is no other to choose.
+    assertThat(messageSelect()).hasCount(0);
     assertThat(page).hasURL(Pattern.compile("compare="));
 
     page.getByLabel("Ignore headers that change every time").uncheck();

@@ -68,24 +68,6 @@ function toolbar(runs, run, otherId, ignoreVolatile, handlers) {
     runGroup("Later runs", runs.filter((found) => !found.earlier).reverse()),
   );
   runSelect.value = run?.id ?? "";
-  const messages = run?.messages ?? [];
-  const messageSelect = h(
-    "select",
-    {
-      id: "diff-message",
-      dataset: { focus: "compare-message" },
-      disabled: messages.length < 2,
-      title: messages.length < 2 ? "The test sent one message in this run." : null,
-      onChange: () => handlers.onCompareMessage(messageSelect.value),
-    },
-    messages.map((found, index) =>
-      h("option", {
-        value: found.id,
-        text: `${index + 1}. ${found.subject ?? "(no subject)"} \u2192 ${formatRecipients(found.to)}`,
-      }),
-    ),
-  );
-  messageSelect.value = otherId ?? "";
   const ignore = h("input", {
     type: "checkbox",
     checked: ignoreVolatile,
@@ -97,7 +79,7 @@ function toolbar(runs, run, otherId, ignoreVolatile, handlers) {
     { className: "diff-toolbar" },
     // Not around the lists, so that their names do not include the chosen options.
     h("span", { className: "diff-field" }, h("label", { for: "diff-run", text: "Compare with" }), runSelect),
-    h("span", { className: "diff-field" }, h("label", { for: "diff-message", text: "Message" }), messageSelect),
+    messageField(run?.messages ?? [], otherId, handlers),
     h(
       "label",
       { className: "diff-option", title: `Leaves out ${IGNORED}, which differ in every message.` },
@@ -105,6 +87,29 @@ function toolbar(runs, run, otherId, ignoreVolatile, handlers) {
       h("span", { text: "Ignore headers that change every time" }),
     ),
   );
+}
+
+// Left out when the test sent one email in the run, as then there is nothing to choose.
+function messageField(messages, otherId, handlers) {
+  if (messages.length < 2) {
+    return null;
+  }
+  const messageSelect = h(
+    "select",
+    {
+      id: "diff-message",
+      dataset: { focus: "compare-message" },
+      onChange: () => handlers.onCompareMessage(messageSelect.value),
+    },
+    messages.map((found, index) =>
+      h("option", {
+        value: found.id,
+        text: `${index + 1}. ${found.subject ?? "(no subject)"} \u2192 ${formatRecipients(found.to)}`,
+      }),
+    ),
+  );
+  messageSelect.value = otherId ?? "";
+  return h("span", { className: "diff-field" }, h("label", { for: "diff-message", text: "Message" }), messageSelect);
 }
 
 function runGroup(label, runs) {

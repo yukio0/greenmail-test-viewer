@@ -1945,10 +1945,6 @@ kbd {
   padding: 3px 6px;
 }
 
-.diff-field select:disabled {
-  color: var(--text-secondary);
-}
-
 .diff-scroll {
   flex: 1 1 auto;
   min-height: 0;

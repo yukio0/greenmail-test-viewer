@@ -869,7 +869,9 @@ kbd {
   padding: 0;
 }
 
+/* Positioned so that the hidden count of attachments scrolls with the list. */
 .message-card {
+  position: relative;
   display: grid;
   width: 100%;
   border: 0;
@@ -2055,7 +2057,9 @@ kbd {
   line-height: 1.55;
 }
 
+/* Positioned so that the hidden "Added: " and "Removed: " words scroll with their lines. */
 .diff-line {
+  position: relative;
   display: grid;
   grid-template-columns: 3.2em 3.2em 1.4em minmax(0, 1fr);
   min-height: 1.55em;

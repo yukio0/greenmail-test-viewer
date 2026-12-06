@@ -316,6 +316,32 @@ class DiffScreenTest extends ScreenTestBase {
     forgetFailedRequests();
   }
 
+  @Test
+  void theHiddenWordsOfALongDiffScrollWithItsLines() {
+    List<String> before = new ArrayList<>();
+    List<String> after = new ArrayList<>();
+    for (int i = 1; i <= 100; i++) {
+      before.add("Old line " + i);
+      after.add("New line " + i);
+    }
+    welcomeRun("run1", "10", welcomeMail("10", before));
+    welcomeRun("run2", "11", welcomeMail("11", after));
+    open();
+    page.locator("#run-select").selectOption(new SelectOption().setIndex(1));
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    Locator lastWords = section("Text").locator(".diff-line.added .visually-hidden").last();
+    assertThat(lastWords).hasText("Added: ");
+
+    // As a screen reader or find in page does.
+    lastWords.evaluate("words => words.scrollIntoView()");
+
+    Assertions.assertThat(page.locator(".message-detail-pane").evaluate("pane => pane.scrollTop"))
+        .isEqualTo(0);
+    assertThat(tab("Diff")).isInViewport();
+    assertThat(section("Text").locator(".diff-line.added").last()).isInViewport();
+  }
+
   private String hashParam(String name) {
     String hash = URI.create(page.url()).getRawFragment();
     for (String param : hash.split("&")) {

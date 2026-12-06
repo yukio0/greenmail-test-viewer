@@ -126,6 +126,28 @@ class AttachmentScreenTest extends ScreenTestBase {
     forgetFailedRequests();
   }
 
+  @Test
+  void theHiddenCountOfAttachmentsScrollsWithTheList() {
+    RecordFiles.RunFiles run = output.run("run2", "2026-11-01T11:00:00.000Z");
+    for (int i = 1; i <= 40; i++) {
+      String time = String.format("2026-11-01T11:00:%02d.000Z", i);
+      run.testMail(SIGNUP, "sendsInvoices", invoice(), time);
+    }
+    run.test(SIGNUP, "sendsInvoices", "passed", "2026-11-01T11:00:50.000Z");
+    run.finish("2026-11-01T11:00:51.000Z");
+    open();
+    Locator lastCount = page.locator("#list .message-attachments .visually-hidden").last();
+    assertThat(lastCount).hasText("3 attachments");
+
+    // As a screen reader or find in page does.
+    lastCount.evaluate("words => words.scrollIntoView()");
+
+    Assertions.assertThat(page.locator(".message-list-pane").evaluate("pane => pane.scrollTop"))
+        .isEqualTo(0);
+    assertThat(listTitle()).isInViewport();
+    assertThat(cards().last()).isInViewport();
+  }
+
   private static byte[] invoice() {
     String mail =
         String.join(

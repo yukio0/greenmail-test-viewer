@@ -20,9 +20,13 @@ def failingExampleTag = 'failing-example'
 // Tests that send many emails. Only loadExamples runs them.
 def loadExampleTag = 'load-example'
 
+// Tests that send emails with other contents in every run, to compare them in the Diff tab of the
+// viewer. Only diffExamples runs them.
+def diffExampleTag = 'diff-example'
+
 tasks.named('test') {
   useJUnitPlatform {
-    excludeTags failingExampleTag, loadExampleTag
+    excludeTags failingExampleTag, loadExampleTag, diffExampleTag
   }
 }
 
@@ -37,6 +41,26 @@ tasks.register('failingExamples', Test) {
   ignoreFailures = true
   // Shows the standard error, where the extension logs the links to the viewer. The standard output
   // is left out, as GreenMail logs every email there.
+  testLogging {
+    events 'failed', 'skipped', 'standard_error'
+  }
+  // Each run writes new records for the viewer.
+  outputs.upToDateWhen { false }
+}
+
+tasks.register('diffExamples', Test) {
+  group = 'verification'
+  description =
+      'Runs example tests that send emails with other contents in every run, to compare them in' +
+      ' the Diff tab of the viewer. Send the same contents again with -PdiffSeed=<seed>.'
+  testClassesDirs = sourceSets.test.output.classesDirs
+  classpath = sourceSets.test.runtimeClasspath
+  useJUnitPlatform {
+    includeTags diffExampleTag
+  }
+  // Empty for a new seed, which the tests write to the standard error.
+  systemProperty 'greenmail.testviewer.examples.diff.seed',
+      providers.gradleProperty('diffSeed').getOrElse('')
   testLogging {
     events 'failed', 'skipped', 'standard_error'
   }

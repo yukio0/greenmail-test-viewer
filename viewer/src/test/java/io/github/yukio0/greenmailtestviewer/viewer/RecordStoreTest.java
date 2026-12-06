@@ -17,6 +17,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.text.MessageFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
@@ -746,6 +747,31 @@ class RecordStoreTest {
   }
 
   @Test
+  void doesNotReadTheRecordsThatALinkInTheOutputDirectoryLeadsTo(@TempDir Path elsewhere)
+      throws Exception {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    RunFiles outsideRun = RecordFiles.create(elsewhere).run("run1", "2026-11-01T11:00:00.000Z");
+    outsideRun.testMail(SIGNUP, "sendsWelcome", "Elsewhere", "2026-11-01T11:00:01.000Z");
+    Path outside = outsideRun.directory();
+    Path messages = run.directory().resolve("messages");
+    deleteRecursively(messages);
+    TestFiles.link(messages, outside.resolve("messages"));
+    Path linkedRun = output.directory().resolve("runs/run2");
+    TestFiles.link(linkedRun, outside);
+    try {
+      store.refresh(true);
+
+      assertThat(subjects()).isEmpty();
+      assertThat(onlyRun().name()).isEqualTo("run1");
+      assertThat(store.problems()).contains(MessageFormat.format(OutputFiles.LINKED, messages));
+    } finally {
+      Files.delete(messages);
+      Files.delete(linkedRun);
+    }
+  }
+
+  @Test
   void showsAnOutputDirectoryFromAnotherDirToWhichItIsNoLongerFoundFromItsOwn(
       @TempDir Path elsewhere) throws Exception {
     Path app = project.resolve("app");
@@ -1143,9 +1169,9 @@ class RecordStoreTest {
     MailReader reader =
         new MailReader() {
           @Override
-          MimeMessage read(Path eml) throws IOException {
+          MimeMessage read(Path outputDirectory, Path eml) throws IOException {
             check.accept(eml);
-            return super.read(eml);
+            return super.read(outputDirectory, eml);
           }
         };
     return new RecordStore(List.of(project), new SourceFinder(), reader);

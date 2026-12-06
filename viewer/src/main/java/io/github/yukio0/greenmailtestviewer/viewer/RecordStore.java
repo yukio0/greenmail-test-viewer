@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.yukio0.greenmailtestviewer.viewer.OutputFiles.LinkedFileException;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
@@ -12,7 +13,6 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
-import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -236,9 +236,7 @@ final class RecordStore implements AutoCloseable {
   // Compared by content, because a change within one second may keep the same time and size.
   private boolean markerChanged(Path directory) {
     try {
-      return !Arrays.equals(
-          markers.get(directory),
-          Files.readAllBytes(directory.resolve(SourceFinder.MARKER_FILE_NAME)));
+      return !Arrays.equals(markers.get(directory), readMarker(directory));
     } catch (IOException e) {
       return false;
     }
@@ -246,10 +244,15 @@ final class RecordStore implements AutoCloseable {
 
   private void rememberMarker(Path directory) {
     try {
-      markers.put(directory, Files.readAllBytes(directory.resolve(SourceFinder.MARKER_FILE_NAME)));
+      markers.put(directory, readMarker(directory));
     } catch (IOException e) {
       markers.remove(directory);
     }
+  }
+
+  // Not through a link, as the parse error of another file would tell some of its content.
+  private static byte[] readMarker(Path directory) throws IOException {
+    return OutputFiles.read(directory, directory.resolve(SourceFinder.MARKER_FILE_NAME));
   }
 
   private void read(SourceFinder.Found source) {
@@ -265,7 +268,10 @@ final class RecordStore implements AutoCloseable {
     Path marker = directory.resolve(SourceFinder.MARKER_FILE_NAME);
     JsonNode json;
     try {
-      json = mapper.readTree(Files.readAllBytes(marker));
+      json = mapper.readTree(readMarker(directory));
+    } catch (LinkedFileException e) {
+      newProblems.add(warnings.warnOnce("link:" + marker, OutputFiles.LINKED, marker));
+      return false;
     } catch (AccessDeniedException e) {
       newProblems.add(warnings.warnOnce("denied:" + marker, PERMISSION_DENIED, marker));
       return false;

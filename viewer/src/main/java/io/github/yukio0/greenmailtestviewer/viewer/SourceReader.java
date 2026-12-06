@@ -42,7 +42,7 @@ final class SourceReader {
     this.id = id;
     this.found = found;
     this.mailReader = mailReader;
-    this.files = new RecordFileReader(mapper, warnings, readAhead);
+    this.files = new RecordFileReader(found.directory(), mapper, warnings, readAhead);
   }
 
   String id() {

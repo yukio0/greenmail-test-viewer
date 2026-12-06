@@ -2,6 +2,7 @@ package io.github.yukio0.greenmailtestviewer.viewer;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import io.github.yukio0.greenmailtestviewer.viewer.OutputFiles.LinkedFileException;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.AttachmentSummary;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.ParsedAttachment;
 import io.github.yukio0.greenmailtestviewer.viewer.RecordStore.Snapshot;
@@ -13,7 +14,6 @@ import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -224,7 +224,8 @@ final class ApiHandler implements HttpHandler {
     byte[] eml;
     MimeMessage message;
     try {
-      eml = Files.readAllBytes(mail.eml());
+      // Checked again, because the file may have become a link since the records were read.
+      eml = OutputFiles.read(snapshot.sourceOfRun(run.id()).directory(), mail.eml());
       message = MailReader.parse(eml, mail.eml());
     } catch (NoSuchFileException e) {
       Http.sendError(exchange, 404, MESSAGE_GONE);
@@ -257,10 +258,12 @@ final class ApiHandler implements HttpHandler {
 
   /**
    * 503 for a mail that may be read later, such as one held by another program, so that the UI
-   * retries; 500 for a file that is not a readable mail.
+   * retries; 500 for a file that is not a readable mail, or that a link leads to.
    */
   static int cannotReadStatus(IOException e) {
-    return e.getCause() instanceof MessagingException ? 500 : 503;
+    return e.getCause() instanceof MessagingException || e instanceof LinkedFileException
+        ? 500
+        : 503;
   }
 
   // The sanitizer would treat slashes, as in 11/16, as directory separators.

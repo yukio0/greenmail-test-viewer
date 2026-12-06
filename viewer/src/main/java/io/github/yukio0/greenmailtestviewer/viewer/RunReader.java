@@ -276,7 +276,7 @@ final class RunReader {
     public void readAhead(String number, Path file) {
       Path eml = emlOf(number, file);
       emlModified.put(number, lastModified(eml));
-      summariesAhead.put(number, files.readAhead(() -> mailReader.summarize(mailReader.read(eml))));
+      summariesAhead.put(number, files.readAhead(() -> summarize(eml)));
     }
 
     @Override
@@ -324,7 +324,11 @@ final class RunReader {
         }
       }
       emlModified.put(number, lastModified(eml));
-      return mailReader.summarize(mailReader.read(eml));
+      return summarize(eml);
+    }
+
+    private MailSummary summarize(Path eml) throws IOException {
+      return mailReader.summarize(mailReader.read(files.outputDirectory(), eml));
     }
 
     @Override

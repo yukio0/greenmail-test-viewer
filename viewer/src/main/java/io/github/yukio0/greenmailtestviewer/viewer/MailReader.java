@@ -8,7 +8,6 @@ import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -31,8 +30,9 @@ class MailReader {
   private final MimeMessageParser parser = new MimeMessageParser();
   private final MailAddressFormatter addressFormatter = new MailAddressFormatter();
 
-  MimeMessage read(Path eml) throws IOException {
-    return parse(Files.readAllBytes(eml), eml);
+  /** Reads an {@code .eml} file of the output directory. */
+  MimeMessage read(Path outputDirectory, Path eml) throws IOException {
+    return parse(OutputFiles.read(outputDirectory, eml), eml);
   }
 
   static MimeMessage parse(byte[] bytes, Path eml) throws IOException {

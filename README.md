@@ -370,7 +370,7 @@ Or rerun them for a single build with `./gradlew test --rerun`.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--dir <directory>` | the current directory | Where to look for records. Directories with records are found by their marker file, up to 8 levels deep. A directory with records can also be given directly. Can be given more than once. |
+| `--dir <directory>` | the current directory | Where to look for records. Directories with records are found by their marker file, up to 8 levels deep. A directory with records can also be given directly. Links and junctions inside a directory with records are not followed, so the viewer reads and serves only the files in it. Can be given more than once. |
 | `--host <address>` | `127.0.0.1` | The address to listen on. The viewer has no authentication, so anyone who can reach this address can read the emails. |
 | `--port <port>` | `3080` | The port to listen on. `0` picks a free port. |
 | `--allowed-host <name>` | | Also answer requests for this host name, given without a port (`myhost`, not `myhost:3080`). Can be given more than once. |

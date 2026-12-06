@@ -4,6 +4,7 @@ import static io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.classId;
 import static io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.methodId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -1163,6 +1164,45 @@ class ApiTest {
     } finally {
       Files.delete(screen.resolve("linked"));
     }
+  }
+
+  @Test
+  void doesNotServeAMailThatALinkLeadsToAfterTheRecordsWereRead(@TempDir Path elsewhere)
+      throws Exception {
+    String id = message("Welcome").path("id").asText();
+    Path messages = run.directory().resolve("messages");
+    Path outside = elsewhere.resolve("messages");
+    Files.move(messages, outside);
+    Files.writeString(outside.resolve("000001.eml"), RecordFiles.eml("Secret", "Secret body"));
+    TestFiles.link(messages, outside);
+    try {
+      assertNotServed("/api/messages/" + id);
+      assertNotServed("/api/messages/" + id + "/raw");
+    } finally {
+      Files.delete(messages);
+    }
+  }
+
+  @Test
+  void doesNotServeAMailFileThatIsALink(@TempDir Path elsewhere) throws Exception {
+    String id = message("Welcome").path("id").asText();
+    Path eml = run.directory().resolve("messages/000001.eml");
+    Path secret =
+        Files.writeString(
+            elsewhere.resolve("secret.eml"), RecordFiles.eml("Secret", "Secret body"));
+    Files.delete(eml);
+    assumeTrue(TestFiles.fileLink(eml, secret), "Links to files cannot be made here");
+
+    assertNotServed("/api/messages/" + id + "/raw");
+  }
+
+  private void assertNotServed(String path) throws Exception {
+    HttpResponse<byte[]> response = get(path);
+    assertThat(response.statusCode()).as(path).isEqualTo(500);
+    assertThat(new String(response.body(), StandardCharsets.UTF_8))
+        .as(path)
+        .contains("is a link")
+        .doesNotContain("Secret");
   }
 
   @Test

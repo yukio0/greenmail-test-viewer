@@ -534,8 +534,8 @@ function tabs(message, view, handlers) {
           onClick: () => handlers.onTab(tab),
         },
         label,
-        tab === "links" && message.links.length > 0
-          ? h("span", { className: "tab-count", text: message.links.length })
+        tab === "links" && message.linkCount > 0
+          ? h("span", { className: "tab-count", text: message.linkCount })
           : null,
       );
     }),
@@ -556,7 +556,7 @@ function tabBody(message, view, handlers) {
           ? h(
               "pre",
               { className: "text-preview body-content" },
-              linkedText(message.textBody, message.links),
+              linkedText(message.textBody, message.textLinks),
             )
           : empty("No text body", "This message does not contain a text body."),
         attachmentsPanel(message),
@@ -834,26 +834,12 @@ function downloadButton(label, url, fallbackName, status) {
 }
 
 // The server finds the addresses (MailLinks), so that the text and the Links tab show the same
-// links.
-function linkedText(text, links) {
-  const urls = links
-    .filter((link) => link.inText)
-    .map((link) => link.url)
-    // Longer first, so that an address that is a prefix of another one does not replace it.
-    .sort((a, b) => b.length - a.length);
-  const ranges = [];
-  for (const url of urls) {
-    for (let index = text.indexOf(url); index >= 0; index = text.indexOf(url, index + url.length)) {
-      const end = index + url.length;
-      if (!ranges.some(([start, stop]) => index < stop && end > start)) {
-        ranges.push([index, end]);
-      }
-    }
-  }
+// links. It gives the start and end of each one in the text, in order, also of those that the
+// Links tab leaves out after its limit.
+function linkedText(text, ranges) {
   if (ranges.length === 0) {
     return text;
   }
-  ranges.sort((a, b) => a[0] - b[0]);
   const parts = [];
   let position = 0;
   for (const [start, end] of ranges) {
@@ -875,6 +861,14 @@ function linksView(message) {
   return h(
     "div",
     { className: "links-tab" },
+    // The server lists only the first links (MailLinks.MAX_LINKS).
+    message.links.length < message.linkCount
+      ? h("p", {
+          className: "links-note",
+          role: "note",
+          text: `Showing the first ${message.links.length} of ${message.linkCount} links.`,
+        })
+      : null,
     h("ul", { className: "link-list" }, message.links.map(linkItem)),
   );
 }

@@ -412,8 +412,9 @@ class JsonViews {
                       attachment.id(), ApiPaths.inlineAttachment(mail.id(), attachment.id())));
     }
     json.put("htmlBody", rendered == null ? null : rendered.html());
+    MailLinks.Found found = MailLinks.find(sanitized, parsed.textBody());
     List<Object> links = new ArrayList<>();
-    for (MailLinks.Link link : MailLinks.find(sanitized, parsed.textBody())) {
+    for (MailLinks.Link link : found.links()) {
       Map<String, Object> linkJson = new LinkedHashMap<>();
       linkJson.put("url", link.url());
       linkJson.put("text", link.text());
@@ -422,6 +423,12 @@ class JsonViews {
       links.add(linkJson);
     }
     json.put("links", links);
+    json.put("linkCount", found.count());
+    List<Object> textLinks = new ArrayList<>();
+    for (int[] range : found.inText()) {
+      textLinks.add(List.of(range[0], range[1]));
+    }
+    json.put("textLinks", textLinks);
     json.put("htmlSource", html);
     Map<String, Object> cidImages = new LinkedHashMap<>();
     cidImages.put("resolvedCount", rendered == null ? 0 : rendered.resolvedCount());

@@ -630,6 +630,8 @@ class ApiTest {
     assertThat(link.path("text").asText()).isEqualTo("Open the invoice");
     assertThat(link.path("inHtml").asBoolean()).isTrue();
     assertThat(detail.path("links")).hasSize(1);
+    assertThat(detail.path("linkCount").asInt()).isEqualTo(1);
+    assertThat(detail.path("textLinks")).isEmpty();
     assertThat(html).contains("target=\"_blank\"");
     assertThat(detail.has("hasBlockedExternalImages")).isFalse();
     assertThat(detail.path("cidImages").path("resolvedCount").asInt()).isEqualTo(1);

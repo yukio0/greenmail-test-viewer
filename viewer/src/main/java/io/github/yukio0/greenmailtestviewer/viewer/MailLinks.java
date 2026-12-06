@@ -9,9 +9,13 @@ import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 
-/** The links of a mail, from its HTML body and its text body, for the Links tab. */
+/**
+ * The links of a mail, from its HTML body and its text body, for the Links tab, and the addresses
+ * in its text body, for the Text tab.
+ */
 final class MailLinks {
 
+  /** The most links that the Links tab lists. */
   static final int MAX_LINKS = 200;
 
   private static final int MAX_TEXT_LENGTH = 120;
@@ -25,8 +29,9 @@ final class MailLinks {
 
   private MailLinks() {}
 
-  static List<Link> find(String sanitizedHtml, String text) {
+  static Found find(String sanitizedHtml, String text) {
     Map<String, Link> links = new LinkedHashMap<>();
+    List<int[]> inText = new ArrayList<>();
     if (sanitizedHtml != null) {
       for (Element anchor :
           Jsoup.parseBodyFragment(sanitizedHtml).select(HtmlMailSanitizer.LINKS)) {
@@ -41,10 +46,10 @@ final class MailLinks {
       while (matcher.find()) {
         String url = trimTrailing(matcher.group());
         links.computeIfAbsent(url, key -> new Link(key, null)).inText = true;
+        inText.add(new int[] {matcher.start(), matcher.start() + url.length()});
       }
     }
-    List<Link> list = new ArrayList<>(links.values());
-    return list.size() > MAX_LINKS ? list.subList(0, MAX_LINKS) : list;
+    return new Found(new ArrayList<>(links.values()), inText);
   }
 
   private static String anchorText(Element anchor) {
@@ -97,6 +102,35 @@ final class MailLinks {
       }
     }
     return open;
+  }
+
+  static final class Found {
+    private final List<Link> links;
+    private final List<int[]> inText;
+
+    Found(List<Link> links, List<int[]> inText) {
+      this.links = links;
+      this.inText = inText;
+    }
+
+    /** The first links, at most {@link MailLinks#MAX_LINKS}. */
+    List<Link> links() {
+      return links.size() > MAX_LINKS ? links.subList(0, MAX_LINKS) : links;
+    }
+
+    /** The number of links, also those after the first {@link MailLinks#MAX_LINKS}. */
+    int count() {
+      return links.size();
+    }
+
+    /**
+     * The start and end of each address in the text body, in UTF-16 code units, as JavaScript
+     * counts them. They are not limited, so that every address in the text becomes a link, and
+     * there cannot be more of them than characters in the text.
+     */
+    List<int[]> inText() {
+      return inText;
+    }
   }
 
   static final class Link {

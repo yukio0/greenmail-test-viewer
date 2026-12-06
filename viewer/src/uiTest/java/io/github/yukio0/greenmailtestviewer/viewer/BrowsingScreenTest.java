@@ -8,6 +8,7 @@ import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.SelectOption;
 import io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.RunFiles;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
@@ -129,6 +130,63 @@ class BrowsingScreenTest extends ScreenTestBase {
             .locator(".link-item")
             .filter(new Locator.FilterOptions().setHasText("//example.com/help"));
     assertThat(help.getByRole(AriaRole.LINK)).hasAttribute("href", "//example.com/help");
+  }
+
+  @Test
+  void linksEveryAddressOfTheTextAlsoWhenTheLinksTabListsOnlyTheFirstLinks() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsNewsletter", newsletter(), "2026-11-01T10:00:01.000Z");
+    run.test(SIGNUP, "sendsNewsletter", "passed", "2026-11-01T10:00:02.000Z");
+    run.finish("2026-11-01T10:00:03.000Z");
+    open();
+
+    card("Newsletter").click();
+    assertThat(tab("Links").locator(".tab-count")).hasText("211");
+
+    // The address of the text comes after the 210 links of the HTML body.
+    tab("Text").click();
+    assertThat(
+            tabPanel()
+                .getByRole(
+                    AriaRole.LINK,
+                    new Locator.GetByRoleOptions().setName("https://example.com/unsubscribe")))
+        .hasAttribute("href", "https://example.com/unsubscribe");
+
+    tab("Links").click();
+    assertThat(tabPanel().getByRole(AriaRole.NOTE)).hasText("Showing the first 200 of 211 links.");
+    assertThat(tabPanel().locator(".link-item")).hasCount(200);
+  }
+
+  private static byte[] newsletter() {
+    StringBuilder html = new StringBuilder("<html><body>");
+    for (int i = 0; i < 210; i++) {
+      html.append("\r\n<p><a href=\"https://example.com/articles/")
+          .append(i)
+          .append("\">Article ")
+          .append(i)
+          .append("</a></p>");
+    }
+    html.append("\r\n</body></html>");
+    String mail =
+        String.join(
+            "\r\n",
+            "From: news@example.com",
+            "To: customer@example.com",
+            "Subject: Newsletter",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/alternative; boundary=\"part\"",
+            "",
+            "--part",
+            "Content-Type: text/plain; charset=UTF-8",
+            "",
+            "Unsubscribe: https://example.com/unsubscribe",
+            "--part",
+            "Content-Type: text/html; charset=UTF-8",
+            "",
+            html.toString(),
+            "--part--",
+            "");
+    return mail.getBytes(StandardCharsets.UTF_8);
   }
 
   @Test

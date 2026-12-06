@@ -1,5 +1,5 @@
 // The Diff tab: the selected mail compared with a mail that the same test sent in another run.
-import { h } from "./dom.js";
+import { append, h } from "./dom.js";
 import { collapse, countChanges, diffLines } from "./diff.js";
 import { formatBytes, formatDateTime, formatRecipients, resultMarker } from "./format.js";
 
@@ -365,7 +365,10 @@ function skipped(title, lines, expanded) {
     onClick: () => {
       expanded.add(lines[0]);
       const views = shownLines(title, lines);
-      button.replaceWith(...views);
+      // In a fragment, as spreading the lines into the call fails for very many.
+      const fragment = document.createDocumentFragment();
+      append(fragment, views);
+      button.replaceWith(fragment);
       views[0].focus();
     },
   });

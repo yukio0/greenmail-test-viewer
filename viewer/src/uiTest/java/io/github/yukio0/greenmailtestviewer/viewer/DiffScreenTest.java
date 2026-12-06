@@ -342,6 +342,48 @@ class DiffScreenTest extends ScreenTestBase {
     assertThat(section("Text").locator(".diff-line.added").last()).isInViewport();
   }
 
+  @Test
+  void manyUnchangedLinesAreShownAtOnceWhereCallsTakeFewArguments() {
+    welcomeRun("run1", "10", welcomeMail("10", manyLinesThenCode("1111")));
+    welcomeRun("run2", "11", welcomeMail("11", manyLinesThenCode("2222")));
+    open();
+    page.locator("#run-select").selectOption(new SelectOption().setIndex(1));
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    // JavaScriptCore takes at most 65,536 arguments in a call. This takes fewer, like the lines
+    // here.
+    page.evaluate(
+        "() => {"
+            + "  const replaceWith = Element.prototype.replaceWith;"
+            + "  Element.prototype.replaceWith = function (...nodes) {"
+            + "    if (nodes.length > 100) {"
+            + "      throw new RangeError('Too many arguments');"
+            + "    }"
+            + "    return replaceWith.apply(this, nodes);"
+            + "  };"
+            + "}");
+
+    Locator text = section("Text");
+    text.getByRole(
+            AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Show 197 unchanged lines"))
+        .click();
+
+    assertThat(text.locator(".diff-skipped")).hasCount(0);
+    assertThat(text.locator(".diff-line")).hasCount(202);
+    assertThat(text.locator(".diff-line").first()).containsText("Line 1");
+    assertThat(text.locator(".diff-line").first()).isFocused();
+  }
+
+  // 200 unchanged lines, and then the changed line.
+  private static List<String> manyLinesThenCode(String code) {
+    List<String> lines = new ArrayList<>();
+    for (int i = 1; i <= 200; i++) {
+      lines.add("Line " + i);
+    }
+    lines.add("Your code is " + code + ".");
+    return lines;
+  }
+
   private String hashParam(String name) {
     String hash = URI.create(page.url()).getRawFragment();
     for (String param : hash.split("&")) {

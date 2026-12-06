@@ -588,6 +588,14 @@ function applyUrl() {
     requests.detail++;
     state.detail = { status: messageId == null ? "none" : "loading" };
     drawDetail();
+  } else if (
+    state.pendingCompare != null &&
+    state.detail.status === "loaded" &&
+    state.tab !== "diff"
+  ) {
+    // A link to a comparison of the mail already shown opens its Diff tab as well, and the check of
+    // the records that follows chooses the comparison. A mail without the tab is only shown.
+    showDetail(state.detail);
   }
 }
 

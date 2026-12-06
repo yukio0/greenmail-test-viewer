@@ -225,6 +225,32 @@ class DiffScreenTest extends ScreenTestBase {
     Assertions.assertThat(hashParam("compare")).isEqualTo(compared);
   }
 
+  @Test
+  void goingBackToAComparisonOfTheMailShownOpensTheDiffTab() {
+    welcomeRun("run1", "10", "1111");
+    welcomeRun("run2", "11", "2222");
+    welcomeRun("run3", "12", "3333");
+    open();
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    runSelect().selectOption(new SelectOption().setIndex(1));
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+    String compared = hashParam("compare");
+    // The tree adds a page to the history that keeps the mail, and the Text tab takes the
+    // comparison out of its URL.
+    select("SignupTest");
+    assertThat(listTitle()).hasText("SignupTest");
+    tab("Text").click();
+    assertThat(page).not().hasURL(Pattern.compile("compare="));
+
+    page.goBack();
+
+    assertThat(listTitle()).hasText("All messages");
+    assertThat(tab("Diff")).hasAttribute("aria-selected", "true");
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+    Assertions.assertThat(hashParam("compare")).isEqualTo(compared);
+  }
+
   private String hashParam(String name) {
     String hash = URI.create(page.url()).getRawFragment();
     for (String param : hash.split("&")) {

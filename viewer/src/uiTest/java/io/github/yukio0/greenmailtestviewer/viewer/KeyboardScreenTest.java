@@ -2,6 +2,8 @@ package io.github.yukio0.greenmailtestviewer.viewer;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -86,6 +88,24 @@ class KeyboardScreenTest extends ScreenTestBase {
     page.keyboard().press("ArrowLeft");
     assertThat(tab("Links")).hasAttribute("aria-selected", "true");
     assertThat(tabPanel()).containsText("https://example.com/invoices/42");
+  }
+
+  @Test
+  void copyKeepsTheFocusAlsoWithoutTheClipboardApi() {
+    // As when the viewer is opened by a host name, which is not a secure context.
+    page.evaluate("delete Navigator.prototype.clipboard");
+    card("Invoice 42").click();
+    tab("Links").click();
+    Locator copy =
+        tabPanel()
+            .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Copy"))
+            .first();
+    copy.focus();
+
+    page.keyboard().press("Enter");
+
+    assertThat(tabPanel().locator(".action-status").first()).hasText("Copied");
+    assertThat(copy).isFocused();
   }
 
   @Test

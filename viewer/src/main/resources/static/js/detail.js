@@ -951,12 +951,15 @@ async function copy(text, status) {
     copied = true;
   } catch {
     // The clipboard API needs a secure context, which the viewer is not when opened by a host name.
+    // Selecting the text moves the focus to the field, so it goes back to where it was.
+    const focused = document.activeElement;
     const field = h("textarea", { className: "copy-field", readonly: true });
     field.value = text;
     document.body.appendChild(field);
     field.select();
     copied = document.execCommand("copy");
     field.remove();
+    focused?.focus({ preventScroll: true });
   }
   status.textContent = copied ? "Copied" : "Could not copy. Select the address to copy it.";
   setTimeout(() => {

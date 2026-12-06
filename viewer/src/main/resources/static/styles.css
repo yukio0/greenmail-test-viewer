@@ -542,12 +542,12 @@ p {
   color: var(--failure-text);
 }
 
-.filter-button:disabled {
+.filter-button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
 }
 
-.filter-button:disabled .count {
+.filter-button[aria-disabled="true"] .count {
   color: var(--text-faint);
 }
 

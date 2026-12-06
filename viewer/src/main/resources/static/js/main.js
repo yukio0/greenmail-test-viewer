@@ -779,7 +779,8 @@ function drawTree() {
   document.title = failures > 0 ? `${failures} failed \u00b7 ${TITLE}` : TITLE;
   elements.failedOnly.setAttribute("aria-pressed", String(state.failedOnly));
   // Stays enabled while pressed, so that the filter can be turned off when the failures are gone.
-  elements.failedOnly.disabled = failures === 0 && !state.failedOnly;
+  // aria-disabled, as a button that becomes disabled loses the focus.
+  elements.failedOnly.setAttribute("aria-disabled", String(failures === 0 && !state.failedOnly));
   const json = JSON.stringify([
     state.tree?.modules,
     state.selection.key,
@@ -1189,6 +1190,9 @@ for (const panel of Object.values(PANELS)) {
 }
 
 elements.failedOnly.addEventListener("click", () => {
+  if (elements.failedOnly.getAttribute("aria-disabled") === "true") {
+    return;
+  }
   state.failedOnly = !state.failedOnly;
   saveUrl(false);
   drawTree();

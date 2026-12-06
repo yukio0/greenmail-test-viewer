@@ -382,6 +382,30 @@ class BrowsingScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void failedOnlyKeepsTheFocusWhenItIsTurnedOffWithoutFailures() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", "2026-11-01T10:00:01.000Z");
+    run.test(SIGNUP, "sendsWelcome", "passed", "2026-11-01T10:00:02.000Z");
+    run.finish("2026-11-01T10:00:03.000Z");
+    // As when the failures are gone while the filter is on.
+    open(1440, 900, "#failed=1");
+    Locator failedOnly = page.locator("#failed-only");
+    assertThat(failedOnly).hasAttribute("aria-pressed", "true");
+    assertThat(failedOnly).isEnabled();
+    failedOnly.focus();
+
+    page.keyboard().press(" ");
+
+    assertThat(failedOnly).hasAttribute("aria-pressed", "false");
+    assertThat(failedOnly).isDisabled();
+    assertThat(treeItem("SignupTest")).isVisible();
+    assertThat(failedOnly).isFocused();
+    page.keyboard().press(" ");
+    assertThat(failedOnly).hasAttribute("aria-pressed", "false");
+    assertThat(treeItem("SignupTest")).isVisible();
+  }
+
+  @Test
   void anEarlierRunShowsItsOwnMails() {
     RunFiles first = output.run("run1", "2026-11-01T09:00:00.000Z");
     first.testMail(SIGNUP, "sendsWelcome", "Welcome, first try", "2026-11-01T09:00:01.000Z");

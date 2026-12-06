@@ -799,6 +799,30 @@ class ApiTest {
   }
 
   @Test
+  void theCandidatesOfAnAmbiguousMailCanBeAClassOrNoClassAsWellAsTests() throws Exception {
+    RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"))
+        .run("run2", "2026-11-01T11:00:00.000Z")
+        .ambiguousMail(
+            "Sent while a class ended",
+            "2026-11-01T11:00:01.000Z",
+            new String[] {SIGNUP},
+            new String[] {SIGNUP, "sendsWelcome"},
+            new String[] {});
+    store.refresh(false);
+
+    JsonNode message = message("Sent while a class ended");
+    JsonNode candidates = json("/api/messages/" + message.path("id").asText()).path("candidates");
+
+    assertThat(message.path("candidates")).isEqualTo(candidates);
+    assertThat(candidates)
+        .extracting(candidate -> candidate.path("phase").asText())
+        .containsExactly("outsideTest", "test", "outsideClass");
+    assertThat(candidates.get(0).path("testClass").asText()).isEqualTo(SIGNUP);
+    assertThat(candidates.get(0).path("testMethod").isNull()).isTrue();
+    assertThat(candidates.get(1).path("testMethod").asText()).isEqualTo("sendsWelcome");
+  }
+
+  @Test
   void aMailCanBeComparedWithTheMailsThatTheSameTestSentInOtherRuns() throws Exception {
     RecordFiles output = RecordFiles.create(project.resolve("app/build/greenmail-test-viewer"));
     RunFiles second = output.run("run2", "2026-11-01T11:00:00.000Z");

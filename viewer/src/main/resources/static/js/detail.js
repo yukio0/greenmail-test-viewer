@@ -3,6 +3,7 @@ import { ApiError, MESSAGE_GONE, UnreachableError, api, download } from "./api.j
 import { diffTab } from "./difftab.js";
 import { h, replace, sandboxedFrame } from "./dom.js";
 import {
+  candidateName,
   className,
   formatBytes,
   formatDateTime,
@@ -432,7 +433,7 @@ function meta(message) {
   const items = [
     item("Sent by test", sentBy(message), "test", true),
     message.phase === "ambiguous"
-      ? item("Possible tests", message.candidates.map(qualifiedTestName).join(", "), "test", true)
+      ? item("Possible tests", message.candidates.map(candidateName).join(", "), "test", true)
       : null,
     item("From", message.from ?? "(unknown)"),
     item("To", formatRecipients(message.to)),

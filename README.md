@@ -228,7 +228,7 @@ differ in every email, such as `Date`, `Message-ID` and `Received`, are left out
 | `Setup aborted` or `Teardown aborted` on a class | An assumption in `@BeforeAll` or `@AfterAll` did not hold (for example `Assumptions.assumeTrue`). It is not counted as a failure. After `Setup aborted`, its tests are shown as `Aborted`. |
 | `(Outside tests)` | Emails received while the class ran but outside any test, for example in `@BeforeAll`, `@AfterAll`, or between tests. |
 | `(Outside test classes)` | Emails received before a test class started, for example by a GreenMail instance shared with an earlier class. |
-| `(Ambiguous)` | Emails received while several tests used the same GreenMail instance at the same time. The possible tests are listed. |
+| `(Ambiguous)` | Emails received while several tests used the same GreenMail instance at the same time. The possible tests are listed. An email received outside tests, for example in `@AfterAll`, while a test of another class ran also lists the class, as `(Outside tests)`. |
 
 When a test fails, the extension logs a link to it in the viewer, next to the failure in the output
 of the test:

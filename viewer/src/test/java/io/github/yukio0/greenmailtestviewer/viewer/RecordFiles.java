@@ -259,15 +259,28 @@ final class RecordFiles {
       return mail(mailJson("outsideClass", capturedAt), eml(subject, "Body of " + subject));
     }
 
+    /**
+     * A mail of several possible owners. Each is a test class and method, written without a phase
+     * like before version 0.2.0, a test class alone for the class outside its tests, or nothing for
+     * no class.
+     */
     String ambiguousMail(String subject, String capturedAt, String[]... candidates) {
       Map<String, Object> json = mailJson("ambiguous", capturedAt);
       List<Object> list = new ArrayList<>();
       for (String[] candidate : candidates) {
         Map<String, Object> test = new LinkedHashMap<>();
-        test.put("testClass", candidate[0]);
-        test.put("testMethod", candidate[1]);
-        test.put("displayName", candidate[1] + "()");
-        test.put("uniqueId", methodId(candidate[0], candidate[1]));
+        if (candidate.length == 2) {
+          test.put("testClass", candidate[0]);
+          test.put("testMethod", candidate[1]);
+          test.put("displayName", candidate[1] + "()");
+          test.put("uniqueId", methodId(candidate[0], candidate[1]));
+        } else if (candidate.length == 1) {
+          test.put("testClass", candidate[0]);
+          test.put("uniqueId", classId(candidate[0]));
+          test.put("phase", "outsideTest");
+        } else {
+          test.put("phase", "outsideClass");
+        }
         list.add(test);
       }
       json.put("candidates", list);

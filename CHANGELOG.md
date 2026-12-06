@@ -12,6 +12,9 @@ The notable changes in each version of GreenMail Test Viewer.
 - The link logged for a failed test opens the run in which the test failed, also after the tests
   ran again, in a viewer of this version or later. Before, it opened the latest result of the
   test, which could be from a later run where the test passed.
+- An email received outside tests, for example in `@AfterAll`, while a test of another class used
+  the same GreenMail instance, lists the class among its possible tests. Before, it listed only the
+  other test, even when it was the only one, as if that test had sent it.
 
 ### Viewer
 
@@ -20,6 +23,8 @@ The notable changes in each version of GreenMail Test Viewer.
 - While the records change, the email that is shown is no longer read again each time, which took
   long for a large one, unless its file was replaced. Only the result of its test and its run are
   checked.
+- Shows a class among the possible tests of an `(Ambiguous)` email as `(Outside tests)`, such as
+  `(Outside tests) · OrderTest`, when the extension of this version or later recorded it so.
 - Does not follow links or junctions inside a directory with records, so that a link put there
   cannot make the viewer read a file elsewhere and serve it, for example as a raw `.eml` download.
 - Shows, and searches, every text of a `multipart/mixed` email in its text body, such as a footer

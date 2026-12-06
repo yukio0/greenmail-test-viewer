@@ -301,7 +301,7 @@ final class RunReader {
       List<String> deliveredTo = new ArrayList<>();
       json.path("deliveredTo").forEach(address -> deliveredTo.add(address.asText()));
       List<TestRef> candidates = new ArrayList<>();
-      json.path("candidates").forEach(candidate -> candidates.add(testRef(candidate)));
+      json.path("candidates").forEach(candidate -> candidates.add(candidateRef(candidate)));
       return new MailRecord(
           sourceId + "." + name + "." + number,
           eml,
@@ -444,6 +444,18 @@ final class RunReader {
         text(json, "testMethod"),
         text(json, "displayName"),
         text(json, "uniqueId"));
+  }
+
+  // Candidates recorded before version 0.2.0 have no phase. They were all tests.
+  private static TestRef candidateRef(JsonNode json) {
+    String phase = text(json, "phase");
+    return new TestRef(
+        text(json, "testClass"),
+        text(json, "classDisplayName"),
+        text(json, "testMethod"),
+        text(json, "displayName"),
+        text(json, "uniqueId"),
+        phase == null ? MailRecord.PHASE_TEST : phase);
   }
 
   /**

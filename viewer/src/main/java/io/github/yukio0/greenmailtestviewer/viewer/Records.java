@@ -347,6 +347,9 @@ final class Records {
     private final String testMethod;
     private final String displayName;
     private final String uniqueId;
+    // Only for a candidate of an ambiguous mail, which can also be a class or no class that
+    // took the mail outside tests: one of the phases of MailRecord. Null otherwise.
+    private final String phase;
 
     TestRef(
         String testClass,
@@ -354,11 +357,22 @@ final class Records {
         String testMethod,
         String displayName,
         String uniqueId) {
+      this(testClass, classDisplayName, testMethod, displayName, uniqueId, null);
+    }
+
+    TestRef(
+        String testClass,
+        String classDisplayName,
+        String testMethod,
+        String displayName,
+        String uniqueId,
+        String phase) {
       this.testClass = testClass;
       this.classDisplayName = classDisplayName;
       this.testMethod = testMethod;
       this.displayName = displayName;
       this.uniqueId = uniqueId;
+      this.phase = phase;
     }
 
     String testClass() {
@@ -379,6 +393,10 @@ final class Records {
 
     String uniqueId() {
       return uniqueId;
+    }
+
+    String phase() {
+      return phase;
     }
   }
 

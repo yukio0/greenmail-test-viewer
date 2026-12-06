@@ -181,7 +181,7 @@ java -jar greenmail-test-viewer.jar --open
 | クラスの `Setup aborted`・`Teardown aborted` | `@BeforeAll` か `@AfterAll` の前提（`Assumptions.assumeTrue` など）が成り立ちませんでした。失敗には数えません。`Setup aborted` のとき、そのテストは `Aborted` になります。 |
 | `(Outside tests)` | クラスの実行中に、どのテストにも属さずに受け取ったメールです。`@BeforeAll`・`@AfterAll` やテストの合間に送ったものなどです。 |
 | `(Outside test classes)` | テストクラスが始まる前に受け取ったメールです。前のクラスと共有している GreenMail に届いたものなどです。 |
-| `(Ambiguous)` | 複数のテストが同時に同じ GreenMail を使っていたときに受け取ったメールです。候補のテストを一緒に表示します。 |
+| `(Ambiguous)` | 複数のテストが同時に同じ GreenMail を使っていたときに受け取ったメールです。候補のテストを一緒に表示します。ほかのクラスのテストの実行中に、`@AfterAll` などテストの外で受け取ったメールは、候補にそのクラスも `(Outside tests)` として表示します。 |
 
 テストが失敗すると、拡張は、そのテストをビューアで開くリンクを、テストの出力の失敗のそばにログで出します：
 

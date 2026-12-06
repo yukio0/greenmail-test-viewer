@@ -84,7 +84,7 @@ class MailOwnerTest {
     assertThat(MailOwner.classInvocationNames(method)).isNull();
   }
 
-  private static ExtensionContext context(
+  static ExtensionContext context(
       ExtensionContext parent,
       String uniqueId,
       String displayName,

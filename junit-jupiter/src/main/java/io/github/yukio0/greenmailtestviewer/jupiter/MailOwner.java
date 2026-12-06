@@ -148,6 +148,8 @@ final class MailOwner {
         test.put("testMethod", candidate.testMethod);
         test.put("displayName", candidate.displayName);
         test.put("uniqueId", candidate.uniqueId);
+        // A candidate is a test, or the class or no class that collected the mails outside tests.
+        test.put("phase", candidate.phase.jsonValue());
         candidateJson.add(test);
       }
       json.put("candidates", candidateJson);

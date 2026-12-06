@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -402,6 +403,44 @@ class FailuresAndConstraintsTest {
         assertThat(candidateMethods(first)).contains("first");
       } finally {
         ConstraintSamples.Parallel.GREEN_MAIL.stop();
+      }
+    }
+
+    @Test
+    void aMailSentAfterAllWhileATestOfAnotherClassRunsListsTheClassAndTheTest() throws IOException {
+      ConstraintSamples.EndsWhileAnotherClassRuns.GREEN_MAIL.start();
+      ConstraintSamples.EndsWhileAnotherClassRuns.otherTestStarted = new CountDownLatch(1);
+      ConstraintSamples.EndsWhileAnotherClassRuns.mailCollected = new CountDownLatch(1);
+      try {
+        Map<String, String> parallelClasses = parallelExecution();
+        parallelClasses.put("junit.jupiter.execution.parallel.mode.classes.default", "concurrent");
+        run(
+            parallelClasses,
+            true,
+            ConstraintSamples.EndsWhileAnotherClassRuns.class,
+            ConstraintSamples.RunsWhileAnotherClassEnds.class);
+        RecordedRun run = RecordedRun.read(outputDirectory);
+
+        RecordedMail mail = run.mail("after all while another class runs");
+        assertThat(mail.phase()).isEqualTo("ambiguous");
+        List<String> candidates = new ArrayList<>();
+        mail.json
+            .path("candidates")
+            .forEach(candidate ->
+                candidates.add(
+                    candidate.path("phase").asText()
+                        + " "
+                        + candidate.path("testClass").asText()
+                        + " "
+                        + candidate.path("testMethod").asText()));
+        assertThat(candidates)
+            .containsExactly(
+                "outsideTest "
+                    + ConstraintSamples.EndsWhileAnotherClassRuns.class.getName()
+                    + " null",
+                "test " + ConstraintSamples.RunsWhileAnotherClassEnds.class.getName() + " waits");
+      } finally {
+        ConstraintSamples.EndsWhileAnotherClassRuns.GREEN_MAIL.stop();
       }
     }
 

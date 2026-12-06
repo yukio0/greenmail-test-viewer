@@ -114,3 +114,16 @@ export function testName(test) {
 export function qualifiedTestName(test) {
   return `${className(test.testClass ?? null, test.classDisplayName)} \u203a ${testName(test)}`;
 }
+
+// A possible sender of an ambiguous email: a test, or the class or no class that took the email
+// outside tests, such as after @AfterAll.
+export function candidateName(candidate) {
+  switch (candidate.phase) {
+    case "outsideTest":
+      return `(Outside tests) \u00b7 ${className(candidate.testClass ?? null, candidate.classDisplayName)}`;
+    case "outsideClass":
+      return "(Outside test classes)";
+    default:
+      return qualifiedTestName(candidate);
+  }
+}

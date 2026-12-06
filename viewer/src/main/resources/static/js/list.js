@@ -1,6 +1,7 @@
 // The mail list of the selected node of the tree.
 import { h, replace } from "./dom.js";
 import {
+  candidateName,
   className,
   formatDateTime,
   formatRecipients,
@@ -268,7 +269,7 @@ export function sentBy(message) {
     case "outsideTest":
       return `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}`;
     case "ambiguous":
-      return `(Ambiguous) Possible tests: ${message.candidates.map(qualifiedTestName).join(", ")}`;
+      return `(Ambiguous) Possible tests: ${message.candidates.map(candidateName).join(", ")}`;
     default:
       return "(Outside test classes)";
   }

@@ -8,9 +8,11 @@ import io.github.yukio0.greenmailtestviewer.jupiter.GreenMailTestViewer;
 import io.github.yukio0.greenmailtestviewer.jupiter.GreenMailTestViewerExtension;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DynamicContainer;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.Extension;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
@@ -51,6 +54,41 @@ public final class ConstraintSamples {
     void second() throws Exception {
       Mails.send(GREEN_MAIL, "parallel second");
       BOTH_SENT.await(10, TimeUnit.SECONDS);
+    }
+  }
+
+  /** Sends a mail in {@code @AfterAll} while the test of {@link RunsWhileAnotherClassEnds} runs. */
+  @GreenMailTestViewer
+  public static class EndsWhileAnotherClassRuns {
+
+    public static final GreenMail GREEN_MAIL = new GreenMail(ServerSetupTest.SMTP.dynamicPort());
+
+    public static volatile CountDownLatch otherTestStarted;
+    public static volatile CountDownLatch mailCollected;
+
+    // Called after the @AfterAll methods, when the extension has collected their mails.
+    @RegisterExtension
+    static final AfterAllCallback COLLECTED = context -> mailCollected.countDown();
+
+    @Test
+    void sendsNothing() {}
+
+    @AfterAll
+    static void sends() throws Exception {
+      otherTestStarted.await(10, TimeUnit.SECONDS);
+      Mails.send(GREEN_MAIL, "after all while another class runs");
+    }
+  }
+
+  @GreenMailTestViewer
+  public static class RunsWhileAnotherClassEnds {
+
+    static final GreenMail GREEN_MAIL = EndsWhileAnotherClassRuns.GREEN_MAIL;
+
+    @Test
+    void waits() throws Exception {
+      EndsWhileAnotherClassRuns.otherTestStarted.countDown();
+      EndsWhileAnotherClassRuns.mailCollected.await(10, TimeUnit.SECONDS);
     }
   }
 

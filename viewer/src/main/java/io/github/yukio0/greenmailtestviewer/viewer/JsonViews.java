@@ -590,6 +590,7 @@ class JsonViews {
       test.put("testMethod", candidate.testMethod());
       test.put("displayName", candidate.displayName());
       test.put("uniqueId", candidate.uniqueId());
+      test.put("phase", candidate.phase());
       candidates.add(test);
     }
     json.put("candidates", candidates);

@@ -8,7 +8,9 @@ import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.regex.Pattern;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +54,35 @@ class AttachmentScreenTest extends ScreenTestBase {
     org.assertj.core.api.Assertions.assertThat(
             Files.readString(download.path(), StandardCharsets.US_ASCII))
         .isEqualTo("%PDF-1.4");
+  }
+
+  @Test
+  void downloadKeepsTheFocusAndIgnoresPressesWhileTheFileIsDownloaded() {
+    open();
+    card("Invoice").click();
+    detail()
+        .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("3 attachments"))
+        .click();
+    Locator download =
+        detail()
+            .locator(".attachment-item")
+            .first()
+            .getByRole(
+                AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download").setExact(true));
+    List<Route> waiting = new ArrayList<>();
+    page.route(url -> url.endsWith("/attachments/1"), waiting::add);
+    download.focus();
+
+    page.keyboard().press("Enter");
+    page.waitForCondition(() -> waiting.size() == 1);
+    assertThat(download).isDisabled();
+    assertThat(download).isFocused();
+    page.keyboard().press("Enter");
+    page.waitForDownload(waiting.get(0)::resume);
+
+    assertThat(download).isEnabled();
+    assertThat(download).isFocused();
+    Assertions.assertThat(waiting).hasSize(1);
   }
 
   @Test

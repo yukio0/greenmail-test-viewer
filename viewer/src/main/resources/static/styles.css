@@ -208,7 +208,7 @@ p {
   text-decoration: none;
 }
 
-.button:disabled {
+.button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -225,7 +225,7 @@ p {
   white-space: nowrap;
 }
 
-.button-secondary:hover:not(:disabled),
+.button-secondary:hover:not([aria-disabled="true"]),
 .run-info-button:hover,
 .order-button:hover,
 .html-preview-mode-button:hover {

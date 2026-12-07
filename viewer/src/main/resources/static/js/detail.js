@@ -849,7 +849,11 @@ function downloadButton(label, url, fallbackName, status) {
     className: "button button-secondary button-small",
     text: label,
     onClick: async () => {
-      button.setAttribute("disabled", "");
+      // aria-disabled, as a button that becomes disabled loses the focus.
+      if (button.getAttribute("aria-disabled") === "true") {
+        return;
+      }
+      button.setAttribute("aria-disabled", "true");
       status.textContent = "";
       status.className = "action-status";
       try {
@@ -858,7 +862,7 @@ function downloadButton(label, url, fallbackName, status) {
         status.textContent = failureMessage(error);
         status.className = "action-status error";
       } finally {
-        button.removeAttribute("disabled");
+        button.removeAttribute("aria-disabled");
       }
     },
   });

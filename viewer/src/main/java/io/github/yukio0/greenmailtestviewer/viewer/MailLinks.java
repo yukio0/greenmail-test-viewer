@@ -45,6 +45,10 @@ final class MailLinks {
       Matcher matcher = TEXT_URL.matcher(text);
       while (matcher.find()) {
         String url = trimTrailing(matcher.group());
+        // A scheme that ends a sentence, as in "Addresses start with https://.", is no address.
+        if (url.indexOf("://") + 3 == url.length()) {
+          continue;
+        }
         links.computeIfAbsent(url, key -> new Link(key, null)).inText = true;
         inText.add(new int[] {matcher.start(), matcher.start() + url.length()});
       }

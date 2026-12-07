@@ -128,6 +128,20 @@ class MailLinksTest {
   }
 
   @Test
+  void leavesOutASchemeWithoutAnAddressInTheTextBody() {
+    String text =
+        "Addresses start with https://. Old ones with http://, as in (http://).\n"
+            + "Help: https://example.com/help";
+
+    MailLinks.Found found = MailLinks.find(null, text);
+
+    assertThat(found.links()).extracting(Link::url).containsExactly("https://example.com/help");
+    assertThat(found.inText())
+        .extracting(range -> text.substring(range[0], range[1]))
+        .containsExactly("https://example.com/help");
+  }
+
+  @Test
   void findsAnAddressFollowedByManyClosingCharactersQuickly() {
     String text =
         "http://example.com/a"

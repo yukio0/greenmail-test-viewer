@@ -25,17 +25,12 @@ export function setUpPaneResizers(layout) {
     const name = handle.dataset.resize ?? "";
     const pane = PANES[name];
     handle.setAttribute("aria-valuemin", String(pane.min));
-    handle.setAttribute("aria-valuemax", String(pane.max));
     observer.observe(handle.parentElement);
     showSize(layout, handle);
 
     const current = () => paneSize(layout, handle);
     const resize = (size) => {
-      const max =
-        pane.axis === "x"
-          ? Math.min(pane.max, layout.clientWidth - otherWidths(layout, name) - MIN_REST.x)
-          : Math.min(pane.max, layout.clientHeight - MIN_REST.y);
-      const clamped = Math.round(Math.max(pane.min, Math.min(max, size)));
+      const clamped = Math.round(Math.max(pane.min, Math.min(maxSize(layout, name), size)));
       layout.style.setProperty(pane.variable, `${clamped}px`);
       showSize(layout, handle);
       sizes[name] = clamped;
@@ -96,12 +91,25 @@ function paneSize(layout, handle) {
     : box.top - layout.getBoundingClientRect().top;
 }
 
-// The size that the pane has, which a separator that can take the focus must tell. A hidden handle
-// is left as it is, as its pane has no size then.
+// The size that the pane has, which a separator that can take the focus must tell, and the largest
+// that it can be given. A hidden handle is left as it is, as its pane has no size then.
 function showSize(layout, handle) {
   if (handle.offsetParent != null) {
-    handle.setAttribute("aria-valuenow", String(Math.round(paneSize(layout, handle))));
+    const name = handle.dataset.resize ?? "";
+    const size = Math.round(paneSize(layout, handle));
+    const largest = Math.round(Math.max(PANES[name].min, maxSize(layout, name)));
+    handle.setAttribute("aria-valuenow", String(size));
+    // Not below the size, as a pane that a smaller window left larger can only be made smaller.
+    handle.setAttribute("aria-valuemax", String(Math.max(size, largest)));
   }
+}
+
+// The largest size that leaves room for the rest of the layout.
+function maxSize(layout, name) {
+  const pane = PANES[name];
+  return pane.axis === "x"
+    ? Math.min(pane.max, layout.clientWidth - otherWidths(layout, name) - MIN_REST.x)
+    : Math.min(pane.max, layout.clientHeight - MIN_REST.y);
 }
 
 function otherWidths(layout, name) {

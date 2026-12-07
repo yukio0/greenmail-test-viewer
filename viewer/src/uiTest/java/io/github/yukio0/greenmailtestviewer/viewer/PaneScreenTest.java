@@ -58,6 +58,23 @@ class PaneScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void eachResizerTellsTheLargestSizeThatTheLayoutLeavesForItsPane() {
+    writeRun();
+    open(1200, 800);
+    Locator tree = page.locator("[data-resize=tree]");
+    tree.focus();
+
+    page.keyboard().press("End");
+
+    String largest = tree.getAttribute("aria-valuemax");
+    Assertions.assertThat(Integer.parseInt(largest)).isLessThan(640);
+    assertThat(tree).hasAttribute("aria-valuenow", largest);
+    page.setViewportSize(1920, 1000);
+    assertThat(tree).hasAttribute("aria-valuemax", "640");
+    assertThat(page.locator("[data-resize=list]")).hasAttribute("aria-valuemax", "720");
+  }
+
+  @Test
   void aNarrowScreenShowsTheDetailBelowOnlyWhenSomethingIsSelected() {
     writeRun();
     open(900, 800);

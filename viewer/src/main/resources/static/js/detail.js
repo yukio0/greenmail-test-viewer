@@ -1,5 +1,5 @@
 // The detail pane: the selected mail, or else the selected test or class.
-import { ApiError, MESSAGE_GONE, UnreachableError, api, download } from "./api.js";
+import { MESSAGE_GONE, UnreachableError, api, download } from "./api.js";
 import { diffTab } from "./difftab.js";
 import { h, replace, sandboxedFrame } from "./dom.js";
 import {
@@ -1081,11 +1081,9 @@ function note(text, error) {
   });
 }
 
-// Downloads and previews are not retried automatically, unlike the list and the detail.
+// Downloads and previews are not retried automatically, unlike the list and the detail. For a 404,
+// the viewer tells whether the mail or only the attachment is gone.
 function failureMessage(error) {
-  if (error instanceof ApiError && error.status === 404) {
-    return MESSAGE_GONE;
-  }
   if (error instanceof UnreachableError) {
     return "The viewer cannot be reached. It may have stopped. Try again once it is running.";
   }

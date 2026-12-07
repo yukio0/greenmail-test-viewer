@@ -6,6 +6,7 @@ import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -106,6 +107,32 @@ class AttachmentScreenTest extends ScreenTestBase {
         "The viewer cannot be reached. It may have stopped. Try again once it is running.";
     assertThat(terms.locator(".action-status")).hasText(tryAgain);
     assertThat(terms.locator(".attachment-preview-note")).hasText(tryAgain);
+    forgetFailedRequests();
+  }
+
+  @Test
+  void tellsThatAnAttachmentIsGoneWhenTheMailNoLongerHasIt() throws IOException {
+    open();
+    card("Invoice").click();
+    detail()
+        .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("3 attachments"))
+        .click();
+    Locator terms = detail().locator(".attachment-item").nth(1);
+    assertThat(terms.locator(".attachment-name")).hasText("terms.txt");
+
+    // Replaced before the screen reads the mail again.
+    Files.writeString(
+        output.directory().resolve("runs/run1/messages/000001.eml"),
+        RecordFiles.eml("Invoice", "See the invoice."));
+    terms
+        .getByRole(
+            AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download").setExact(true))
+        .click();
+    terms.locator("summary").getByText("Preview").click();
+
+    String gone = "This attachment is no longer available.";
+    assertThat(terms.locator(".action-status")).hasText(gone);
+    assertThat(terms.locator(".attachment-preview-note")).hasText(gone);
     forgetFailedRequests();
   }
 

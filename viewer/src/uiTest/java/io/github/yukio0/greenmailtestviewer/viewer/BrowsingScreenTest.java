@@ -158,6 +158,32 @@ class BrowsingScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void copiedStaysForTheWholeTimeAfterEachCopy() {
+    writeRun();
+    open();
+    card("Invoice 42").click();
+    tab("Links").click();
+    assertThat(page.locator("#detail iframe")).hasCount(0);
+    // After the HTML preview is gone, as WebKit reports the clock as a script that its sandbox
+    // blocks.
+    page.clock().install();
+    // Copies at once without asking for the clipboard, as when the viewer is opened by a host name.
+    page.evaluate("delete Navigator.prototype.clipboard");
+    Locator item = tabPanel().locator(".link-item").first();
+    Locator copy = item.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Copy"));
+    Locator status = item.locator(".action-status");
+
+    copy.click();
+    assertThat(status).hasText("Copied");
+    page.clock().runFor(1500);
+    copy.click();
+    page.clock().runFor(1000);
+    assertThat(status).hasText("Copied");
+    page.clock().runFor(1000);
+    assertThat(status).isEmpty();
+  }
+
+  @Test
   void linksEveryAddressOfTheTextAlsoWhenTheLinksTabListsOnlyTheFirstLinks() {
     RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
     run.testMail(SIGNUP, "sendsNewsletter", newsletter(), "2026-11-01T10:00:01.000Z");

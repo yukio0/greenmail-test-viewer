@@ -27,6 +27,9 @@ export const TABS = [
 
 const COPIED_MESSAGE_MS = 2000;
 
+// The timers that clear the message of each Copy button.
+const statusTimers = new WeakMap();
+
 const PANEL_ID = "detail-panel";
 
 const PREVIEW_MODES = [
@@ -966,9 +969,14 @@ async function copy(text, status) {
     focused?.focus({ preventScroll: true });
   }
   status.textContent = copied ? "Copied" : "Could not copy. Select the address to copy it.";
-  setTimeout(() => {
-    status.textContent = "";
-  }, COPIED_MESSAGE_MS);
+  // The message of an earlier copy would otherwise clear this one early.
+  clearTimeout(statusTimers.get(status));
+  statusTimers.set(
+    status,
+    setTimeout(() => {
+      status.textContent = "";
+    }, COPIED_MESSAGE_MS),
+  );
 }
 
 function headers(message) {

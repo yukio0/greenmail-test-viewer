@@ -41,7 +41,9 @@ const PREVIEW_MODES = [
 export function renderDetail(container, detail, view, handlers) {
   const tabFocused = container.querySelector('[role="tab"]:focus') != null;
   switch (detail.status) {
-    case "none":
+    case "none": {
+      // A test of a class that is drawn again keeps the focus.
+      const focused = focusedKey(container);
       if (view.searched != null) {
         replace(container, noRecordsView(view.searched));
       } else {
@@ -55,7 +57,9 @@ export function renderDetail(container, detail, view, handlers) {
               ),
         );
       }
+      focusKey(container, focused);
       return;
+    }
     case "loading":
       replace(container, empty("Loading\u2026"));
       return;
@@ -128,9 +132,7 @@ export function renderDiffTab(container, message, view, handlers) {
   if (shown == null) {
     return false;
   }
-  const focused = shown.contains(document.activeElement)
-    ? document.activeElement.dataset.focus
-    : null;
+  const focused = focusedKey(shown);
   const scrollTop = shown.querySelector(".diff-scroll")?.scrollTop ?? 0;
   const next = diffTab(message, view.diff, view.ignoreVolatile, handlers);
   const sameMessage = next.dataset.other === shown.dataset.other;
@@ -139,12 +141,25 @@ export function renderDiffTab(container, message, view, handlers) {
   if (scroll != null && sameMessage) {
     scroll.scrollTop = scrollTop;
   }
-  if (focused != null) {
-    [...next.querySelectorAll("[data-focus]")]
-      .find((element) => element.dataset.focus === focused)
+  focusKey(next, focused);
+  return true;
+}
+
+// The data-focus of the element in the container that has the focus, which names it across
+// redraws.
+function focusedKey(container) {
+  return container.contains(document.activeElement)
+    ? (document.activeElement.dataset.focus ?? null)
+    : null;
+}
+
+// Gives the focus to the element in the container that has the data-focus, if there is one.
+function focusKey(container, key) {
+  if (key != null) {
+    [...container.querySelectorAll("[data-focus]")]
+      .find((element) => element.dataset.focus === key)
       ?.focus({ preventScroll: true });
   }
-  return true;
 }
 
 // The chosen tab if the mail has content for it, or else a body that the mail has.
@@ -396,6 +411,7 @@ function testsNotPassed(testClass, handlers) {
               type: "button",
               className: "node-test",
               title: `Show ${testName(test)}`,
+              dataset: { focus: `test:${test.uniqueId}` },
               onClick: () => handlers.onSelectTest(test.uniqueId),
             },
             h("span", { className: `marker ${result.className}`, text: result.label }),

@@ -475,6 +475,31 @@ class LiveUpdateScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void theTestsThatDidNotPassOfAShownClassKeepTheFocusWhenTheRecordsChange() {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(INVOICE, "sendsRefund", "Refund issued", START.plusSeconds(1).toString());
+    run.test(INVOICE, "sendsRefund", "failed", START.plusSeconds(2).toString());
+    open();
+    select("InvoiceTest");
+    Locator refund =
+        detail().locator(".node-test", new Locator.LocatorOptions().setHasText("sendsRefund()"));
+    refund.focus();
+
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(3).toString());
+    readRecordsAgain();
+    assertThat(treeItem("SignupTest")).isVisible();
+    assertThat(refund).isFocused();
+
+    run.test(INVOICE, "sendsInvoice", "failed", START.plusSeconds(4).toString());
+    readRecordsAgain();
+    assertThat(detail().locator(".node-test")).hasCount(2);
+    assertThat(refund).isFocused();
+
+    page.keyboard().press("Enter");
+    assertThat(treeItem("sendsRefund()")).hasAttribute("aria-selected", "true");
+  }
+
+  @Test
   void aDownloadThatFailsWhileWhatTheRecordsTellAboutItsMailChangesTellsSo() {
     RunFiles run = output.run("run1", START.toString());
     run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());

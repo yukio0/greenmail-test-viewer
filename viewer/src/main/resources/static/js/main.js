@@ -98,7 +98,15 @@ const elements = {
   detail: byId("detail"),
 };
 
-const drawn = { runs: "", tree: "", messages: "", problems: "", runInfo: "", searched: "" };
+const drawn = {
+  runs: "",
+  tree: "",
+  messages: "",
+  problems: "",
+  runInfo: "",
+  searched: "",
+  node: "",
+};
 // Responses to requests that newer ones replaced are dropped. The mails to compare with (diff) and
 // the chosen one (compared) are asked for apart, so that a choice does not drop the lists that a
 // new run updates.
@@ -807,7 +815,9 @@ function drawTree() {
       .querySelector('[role="treeitem"][aria-selected="true"]')
       ?.scrollIntoView({ block: "nearest" });
   }
-  if (state.detail.status === "none") {
+  // The test or class shown is drawn again only if it changed, so that the text selected in it
+  // stays.
+  if (state.detail.status === "none" && shownWithoutMail(detailView()) !== drawn.node) {
     drawDetail();
   }
 }
@@ -925,7 +935,13 @@ function drawDetail() {
     state.detail.status !== "none" || view.node != null || view.searched != null,
   );
   drawn.searched = JSON.stringify(view.searched);
+  drawn.node = shownWithoutMail(view);
   renderDetail(elements.detail, state.detail, view, detailHandlers);
+}
+
+// What the detail shows when no mail is selected, to tell whether it changed.
+function shownWithoutMail(view) {
+  return JSON.stringify([view.node, view.searched]);
 }
 
 // Storage may be blocked, and the order is then not kept.

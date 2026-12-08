@@ -38,12 +38,13 @@ const PREVIEW_MODES = [
   ["mobile", "Mobile", "390px"],
 ];
 
+// A control that is drawn again keeps the focus, such as a test of a class whose records changed or
+// a button of a mail whose file was replaced.
 export function renderDetail(container, detail, view, handlers) {
   const tabFocused = container.querySelector('[role="tab"]:focus') != null;
+  const focused = focusedKey(container);
   switch (detail.status) {
     case "none": {
-      // A test of a class that is drawn again keeps the focus.
-      const focused = focusedKey(container);
       if (view.searched != null) {
         replace(container, noRecordsView(view.searched));
       } else {
@@ -81,6 +82,8 @@ export function renderDetail(container, detail, view, handlers) {
       // The tabs are redrawn, so the focus moves to the new one.
       if (tabFocused) {
         container.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+      } else {
+        focusKey(container, focused);
       }
   }
 }
@@ -222,7 +225,7 @@ function info(container, message, view, handlers) {
       open: view.moreDetails,
       onToggle: () => handlers.onMoreDetails(more.open),
     },
-    h("summary", { text: "More details" }),
+    h("summary", { text: "More details", dataset: { focus: "more-details" } }),
     meta(message),
   );
   return h(
@@ -261,10 +264,11 @@ function info(container, message, view, handlers) {
                 className: "button button-secondary button-small",
                 text: attachments === 1 ? "1 attachment" : `${attachments} attachments`,
                 title: "Show the attachments",
+                dataset: { focus: "attachments" },
                 onClick: () => showAttachments(container, message, view, handlers),
               })
             : null,
-          downloadButton("Download .eml", message.rawUrl, "message.eml", status),
+          downloadButton("Download .eml", message.rawUrl, "message.eml", status, "download-eml"),
         ),
         status,
       ),
@@ -646,7 +650,7 @@ function htmlPreview(message, view, handlers) {
             ? "html-preview-mode-button active"
             : "html-preview-mode-button",
         "aria-pressed": String(mode === view.previewMode),
-        dataset: { mode },
+        dataset: { mode, focus: `preview-size:${mode}` },
         onClick: () => {
           // Only the size changes, so the frame is kept.
           viewport.className = `html-preview-viewport ${mode}`;
@@ -740,7 +744,7 @@ function attachmentsPanel(message) {
     h(
       "div",
       { className: "attachments-panel-header" },
-      h("h3", { tabindex: "-1", text: "Attachments" }),
+      h("h3", { tabindex: "-1", text: "Attachments", dataset: { focus: "attachments-heading" } }),
       h("span", { className: "count", text: attachments.length }),
     ),
     h(
@@ -797,7 +801,13 @@ function attachmentItem(attachment) {
       "div",
       { className: "attachment-actions" },
       attachment.downloadUrl != null
-        ? downloadButton("Download", attachment.downloadUrl, name, status)
+        ? downloadButton(
+            "Download",
+            attachment.downloadUrl,
+            name,
+            status,
+            `download:${attachment.id}`,
+          )
         : null,
       status,
     ),
@@ -816,7 +826,7 @@ function preview(attachment, kind) {
   const details = h(
     "details",
     { className: "attachment-preview" },
-    h("summary", { text: "Preview" }),
+    h("summary", { text: "Preview", dataset: { focus: `preview:${attachment.id}` } }),
     content,
   );
   let loaded = false;
@@ -862,11 +872,12 @@ function preview(attachment, kind) {
   return details;
 }
 
-function downloadButton(label, url, fallbackName, status) {
+function downloadButton(label, url, fallbackName, status, key) {
   const button = h("button", {
     type: "button",
     className: "button button-secondary button-small",
     text: label,
+    dataset: { focus: key },
     onClick: async () => {
       // aria-disabled, as a button that becomes disabled loses the focus.
       if (button.getAttribute("aria-disabled") === "true") {
@@ -897,11 +908,18 @@ function linkedText(text, ranges) {
   }
   const parts = [];
   let position = 0;
-  for (const [start, end] of ranges) {
+  // The links are told apart by their order, as their addresses may change with each run.
+  for (const [index, [start, end]] of ranges.entries()) {
     const url = text.slice(start, end);
     parts.push(
       text.slice(position, start),
-      h("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: url }),
+      h("a", {
+        href: url,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        text: url,
+        dataset: { focus: `text-link:${index}` },
+      }),
     );
     position = end;
   }
@@ -928,7 +946,8 @@ function linksView(message) {
   );
 }
 
-function linkItem(link) {
+// The links are told apart by their order, as their addresses may change with each run.
+function linkItem(link, index) {
   const status = h("span", { className: "action-status", role: "status" });
   return h(
     "li",
@@ -952,6 +971,7 @@ function linkItem(link) {
         type: "button",
         className: "button button-secondary button-small",
         text: "Copy",
+        dataset: { focus: `copy:${index}` },
         onClick: () => copy(link.url, status),
       }),
       // The server lists only links that can be opened (HtmlMailSanitizer.isOpenableLink).
@@ -961,6 +981,7 @@ function linkItem(link) {
         target: "_blank",
         rel: "noopener noreferrer",
         text: "Open",
+        dataset: { focus: `open:${index}` },
       }),
       status,
     ),
@@ -1022,7 +1043,7 @@ function raw(message) {
       ? h(
           "details",
           { className: "source-metadata" },
-          h("summary", { text: "MIME structure" }),
+          h("summary", { text: "MIME structure", dataset: { focus: "mime-structure" } }),
           h(
             "div",
             { className: "source-part-tree-body" },

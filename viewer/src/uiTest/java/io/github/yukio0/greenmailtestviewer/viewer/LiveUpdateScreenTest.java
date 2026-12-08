@@ -424,6 +424,45 @@ class LiveUpdateScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void theControlsOfAMailWhoseFileWasReplacedKeepTheFocus() throws IOException {
+    RunFiles run = output.run("run1", START.toString());
+    Path eml = run.directory().resolve("messages").resolve("000001.eml");
+    run.testMail(
+        SIGNUP,
+        "sendsWelcome",
+        RecordFiles.eml("Welcome aboard", "Confirm at https://example.com/confirm?token=1")
+            .getBytes(StandardCharsets.UTF_8),
+        START.plusSeconds(1).toString());
+    open();
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+    Locator download =
+        detail()
+            .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download .eml"));
+
+    download.focus();
+    Files.writeString(
+        eml, RecordFiles.eml("Welcome again", "Confirm at https://example.com/confirm?token=2"));
+    run.testMail(SIGNUP, "sendsReminder", "Friendly reminder", START.plusSeconds(2).toString());
+    readRecordsAgain();
+    assertThat(detailHeading()).hasText("Welcome again");
+    assertThat(download).isFocused();
+
+    // A link whose address changed keeps it too, as the links are told apart by their order.
+    tab("Links").click();
+    Locator copy =
+        tabPanel().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Copy"));
+    copy.focus();
+    Files.writeString(
+        eml, RecordFiles.eml("Welcome back", "Confirm at https://example.com/confirm?token=3"));
+    run.testMail(SIGNUP, "sendsGoodbye", "Goodbye", START.plusSeconds(3).toString());
+    readRecordsAgain();
+    assertThat(detailHeading()).hasText("Welcome back");
+    assertThat(tabPanel()).containsText("token=3");
+    assertThat(copy).isFocused();
+  }
+
+  @Test
   void aShownMailIsNotLoadedAgainWhenOnlyWhatTheRecordsTellAboutItChanges() {
     RunFiles run = output.run("run1", START.toString());
     run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());

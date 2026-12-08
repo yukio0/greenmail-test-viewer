@@ -838,6 +838,11 @@ function drawList(force = false) {
     .filter((message) => state.newIds.has(message.id))
     .map((message) => message.id);
   elements.listNew.textContent = `${newIds.length} new`;
+  // The button goes with the last of its mails, such as when their records are deleted, and the
+  // focus then moves to the next button.
+  if (newIds.length === 0 && document.activeElement === elements.listNew) {
+    elements.listOrder.focus();
+  }
   elements.listNew.hidden = newIds.length === 0;
   const searched = searchedFolders();
   const json = JSON.stringify([

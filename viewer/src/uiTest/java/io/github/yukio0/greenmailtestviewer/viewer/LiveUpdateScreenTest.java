@@ -926,6 +926,28 @@ class LiveUpdateScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void theFocusGoesToTheOrderWhenTheNewMailsAreGoneWhileTheirButtonHasIt() throws IOException {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());
+    open();
+    assertThat(cards()).hasCount(1);
+    run.testMail(SIGNUP, "sendsReminder", "Friendly reminder", START.plusSeconds(2).toString());
+    readRecordsAgain();
+    Locator newMails = page.locator("#list-new");
+    assertThat(newMails).hasText("1 new");
+    newMails.focus();
+
+    Path messages = run.directory().resolve("messages");
+    Files.delete(messages.resolve("000002.json"));
+    Files.delete(messages.resolve("000002.eml"));
+    readRecordsAgain();
+
+    assertThat(card("Friendly reminder")).hasCount(0);
+    assertThat(newMails).isHidden();
+    assertThat(page.locator("#list-order")).isFocused();
+  }
+
+  @Test
   void theSelectedMailStaysWhenTheTestRunsAgain() {
     RunFiles first = output.run("run1", START.toString());
     first.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());

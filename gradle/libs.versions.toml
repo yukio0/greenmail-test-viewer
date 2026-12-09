@@ -1,9 +1,9 @@
 [versions]
-greenmail = "2.1.15"
+greenmail = "2.1.17"
 # JUnit 5 is the last major version that runs on Java 11.
 junit = "5.14.4"
 assertj = "3.27.7"
-# The same versions as GreenMail 2.1.15.
+# The same versions as GreenMail 2.1.17.
 jakarta-mail-api = "2.1.5"
 angus-mail = "2.0.5"
 jakarta-activation-api = "2.1.4"
@@ -23,7 +23,7 @@ junit-oldest = "5.6.3"
 greenmail-oldest = "2.1.0"
 junit6 = "6.1.3"
 junit-latest = "6.1.3"
-greenmail-latest = "2.1.15"
+greenmail-latest = "2.1.17"
 shadow = "9.6.1"
 spotless = "8.11.0"
 # Pinned instead of Spotless's default, which depends on the Java version that runs Gradle. Needs

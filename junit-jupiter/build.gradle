@@ -47,7 +47,7 @@ tasks.named('test') {
 }
 
 // The same tests with other versions of Java, JUnit and GreenMail, against the extension compiled
-// for JUnit 5.14.4 and GreenMail 2.1.15.
+// for JUnit 5.14.4 and GreenMail 2.1.17.
 def combinations = [
   // The oldest supported versions, enforced because greenmail-junit5 asks for a newer JUnit.
   testJava11Junit5Oldest: [

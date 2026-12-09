@@ -32,6 +32,8 @@ const statusTimers = new WeakMap();
 
 const PANEL_ID = "detail-panel";
 
+const PREVIEW_SIZE_LABEL_ID = "preview-size-label";
+
 const PREVIEW_MODES = [
   ["desktop", "Desktop", "100%"],
   ["tablet", "Tablet", "768px"],
@@ -676,8 +678,20 @@ function htmlPreview(message, view, handlers) {
     h(
       "div",
       { className: "html-preview-toolbar" },
-      h("span", { className: "html-preview-toolbar-label", text: "Preview size" }),
-      h("div", { className: "html-preview-mode-buttons", role: "group" }, buttons),
+      h("span", {
+        className: "html-preview-toolbar-label",
+        id: PREVIEW_SIZE_LABEL_ID,
+        text: "Preview size",
+      }),
+      h(
+        "div",
+        {
+          className: "html-preview-mode-buttons",
+          role: "group",
+          "aria-labelledby": PREVIEW_SIZE_LABEL_ID,
+        },
+        buttons,
+      ),
     ),
     viewport,
   );

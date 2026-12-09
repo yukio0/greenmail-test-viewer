@@ -3,8 +3,10 @@ package io.github.yukio0.greenmailtestviewer.viewer;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.microsoft.playwright.FrameLocator;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.BoundingBox;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
@@ -51,6 +53,19 @@ class HtmlPreviewScreenTest extends ScreenTestBase {
     assertThat(preview.locator("#map")).isVisible();
     sale.close();
     forgetErrors("Blocked script execution in 'about:srcdoc'");
+  }
+
+  @Test
+  void theButtonsOfThePreviewSizeAreAGroupNamedAfterIt() {
+    openNewsletter();
+    Locator sizes =
+        detail().getByRole(AriaRole.GROUP, new Locator.GetByRoleOptions().setName("Preview size"));
+
+    assertThat(sizes.getByRole(AriaRole.BUTTON)).hasCount(3);
+    Locator mobile =
+        sizes.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Mobile"));
+    mobile.click();
+    assertThat(mobile).hasAttribute("aria-pressed", "true");
   }
 
   @Test

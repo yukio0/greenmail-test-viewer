@@ -234,7 +234,12 @@ function classNode(module, testClass, view, handlers, selections) {
   }
 
   const children = [];
-  if (testClass.outsideTests.mailCount > 0) {
+  // The mails sent outside the tests may tell why the setup or the teardown of the class failed,
+  // but not why a test did.
+  if (
+    testClass.outsideTests.mailCount > 0 &&
+    (!view.failedOnly || setupOrTeardownFailed(testClass))
+  ) {
     children.push(
       node(
         outsideTestsSelection(module, testClass),
@@ -297,6 +302,13 @@ function classNode(module, testClass, view, handlers, selections) {
     view,
     handlers,
     selections,
+  );
+}
+
+// An aborted setup or teardown is not a failure.
+function setupOrTeardownFailed(testClass) {
+  return [testClass.setupFailure, testClass.teardownFailure].some(
+    (failure) => failure != null && failure.result !== "aborted",
   );
 }
 

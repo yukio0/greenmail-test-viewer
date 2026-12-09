@@ -408,6 +408,39 @@ class BrowsingScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void failedOnlyShowsTheMailsOutsideTestsOnlyOfAClassWhoseSetupOrTeardownFailed() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.outsideTestMail(SIGNUP, "Signup fixtures", "2026-11-01T10:00:01.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", "2026-11-01T10:00:02.000Z");
+    run.test(SIGNUP, "sendsWelcome", "failed", "2026-11-01T10:00:03.000Z");
+    run.outsideTestMail(INVOICE, "Invoice fixtures", "2026-11-01T10:00:04.000Z");
+    run.testMail(INVOICE, "sendsInvoice", "Invoice 42", "2026-11-01T10:00:05.000Z");
+    run.test(INVOICE, "sendsInvoice", "passed", "2026-11-01T10:00:06.000Z");
+    run.classFailure(INVOICE, RecordFiles.classId(INVOICE), "afterAll", "2026-11-01T10:00:07.000Z");
+    run.finish("2026-11-01T10:00:08.000Z");
+    open();
+    Locator signupOutsideTests = outsideTests("SignupTest");
+    Locator invoiceOutsideTests = outsideTests("InvoiceTest");
+    assertThat(signupOutsideTests).isVisible();
+    assertThat(invoiceOutsideTests).isVisible();
+
+    page.locator("#failed-only").click();
+    assertThat(treeItem("sendsWelcome()")).isVisible();
+    assertThat(signupOutsideTests).hasCount(0);
+    assertThat(invoiceOutsideTests).isVisible();
+
+    page.locator("#failed-only").click();
+    assertThat(signupOutsideTests).isVisible();
+  }
+
+  private Locator outsideTests(String testClass) {
+    return treeItem(testClass)
+        .getByRole(
+            AriaRole.TREEITEM,
+            new Locator.GetByRoleOptions().setName(Pattern.compile("^\\(Outside tests\\),")));
+  }
+
+  @Test
   void failedOnlyKeepsTheFocusWhenItIsTurnedOffWithoutFailures() {
     RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
     run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", "2026-11-01T10:00:01.000Z");

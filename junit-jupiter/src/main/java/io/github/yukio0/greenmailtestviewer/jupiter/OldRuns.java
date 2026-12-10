@@ -296,7 +296,7 @@ final class OldRuns {
     }
   }
 
-  private static boolean isFinished(Path run) throws IOException {
+  private static boolean isFinished(Path run) {
     // Not checked through its lock file: on Linux, closing a channel to it would release this JVM's
     // lock.
     if (RunWriter.isInProgressInThisJvm(run)) {
@@ -315,6 +315,14 @@ final class OldRuns {
       return true;
     } catch (OverlappingFileLockException e) {
       // Locked by this JVM through another path.
+      return false;
+    } catch (IOException e) {
+      // Such as the lock of a run of another user. The run may still be running, so it is kept,
+      // and the other runs are cleaned up all the same.
+      LOGGER.log(
+          Level.WARNING,
+          "Could not check whether the run " + run + " has finished, so it is kept.",
+          e);
       return false;
     }
   }

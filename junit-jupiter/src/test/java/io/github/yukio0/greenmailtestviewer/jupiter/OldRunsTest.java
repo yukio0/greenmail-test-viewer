@@ -74,6 +74,29 @@ class OldRunsTest {
   }
 
   @Test
+  void keepsARunWhoseLockCannotBeCheckedAndDeletesTheOtherOldRuns() throws Exception {
+    Path runs = Files.createDirectories(directory.resolve("runs"));
+    Path current = run(runs, "20200101-000003-1");
+    Path old = run(runs, "20200101-000001-1");
+    Path unchecked = run(runs, "20200101-000002-1");
+    // Cannot be opened for writing, like the lock of a run of another user, such as root.
+    Path lock = unchecked.resolve(RunWriter.LOCK_FILE_NAME);
+    Files.delete(lock);
+    Files.createDirectory(lock);
+
+    try (CapturedLogs logs = new CapturedLogs(OldRuns.class)) {
+      OldRuns.delete(runs, current, 0);
+
+      assertThat(logs.warnings())
+          .containsExactly(
+              "Could not check whether the run " + unchecked + " has finished, so it is kept.");
+    }
+    assertThat(old).doesNotExist();
+    assertThat(unchecked.resolve("run.json")).exists();
+    assertThat(current).exists();
+  }
+
+  @Test
   void leavesAFolderNamedLikeARunWithoutARunOfTheExtensionAlone() throws Exception {
     Path runs = Files.createDirectories(directory.resolve("runs"));
     Path current = run(runs, "20200101-000003-1");

@@ -119,7 +119,7 @@ public final class ViewerMain {
   }
 
   static String listenError(String host, int port, IOException e) {
-    String error = "Could not listen on " + host + ":" + port + ": " + e.getMessage();
+    String error = "Could not listen on " + hostAndPort(host, port) + ": " + e.getMessage();
     if (!(e instanceof BindException) || port == 0) {
       return error;
     }
@@ -138,8 +138,14 @@ public final class ViewerMain {
   private static String origin(String host, int port) {
     InetSocketAddress address = new InetSocketAddress(host, port);
     if (address.isUnresolved()) {
-      return "http://" + (host.contains(":") ? "[" + host + "]" : host) + ":" + port;
+      return "http://" + hostAndPort(host, port);
     }
     return ViewerServer.origin(address.getAddress(), port);
+  }
+
+  // An IPv6 address in brackets, as in a URL, so that the port can be told apart from it.
+  private static String hostAndPort(String host, int port) {
+    boolean ipv6 = host.contains(":") && !host.startsWith("[");
+    return (ipv6 ? "[" + host + "]" : host) + ":" + port;
   }
 }

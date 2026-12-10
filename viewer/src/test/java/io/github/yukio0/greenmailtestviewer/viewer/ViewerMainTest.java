@@ -35,6 +35,10 @@ class ViewerMainTest {
     BindException e = new BindException("Address in use");
 
     assertThat(ViewerMain.listenError("::1", 3080, e))
+        .startsWith("Could not listen on [::1]:3080: Address in use. ")
+        .contains(" to http://[0:0:0:0:0:0:0:1]:3081, ");
+    assertThat(ViewerMain.listenError("[::1]", 3080, e))
+        .startsWith("Could not listen on [::1]:3080: Address in use. ")
         .contains(" to http://[0:0:0:0:0:0:0:1]:3081, ");
     assertThat(ViewerMain.listenError("192.168.1.10", 3080, e))
         .contains(" to http://192.168.1.10:3081, ");

@@ -88,12 +88,42 @@ class OldRunsTest {
       OldRuns.delete(runs, current, 0);
 
       assertThat(logs.warnings())
-          .containsExactly(
-              "Could not check whether the run " + unchecked + " has finished, so it is kept.");
+          .singleElement()
+          .asString()
+          .startsWith(
+              "Could not check whether the run " + unchecked + " has finished, so it is kept: ")
+          .contains(lock.toString());
+      assertThat(logs.thrown()).isEmpty();
     }
     assertThat(old).doesNotExist();
     assertThat(unchecked.resolve("run.json")).exists();
     assertThat(current).exists();
+  }
+
+  @Test
+  void warnsOnceForAllTheRunsWhoseLocksCannotBeChecked() throws Exception {
+    Path runs = Files.createDirectories(directory.resolve("runs"));
+    Path current = run(runs, "20200101-000003-1");
+    Path first = run(runs, "20200101-000001-1");
+    Path second = run(runs, "20200101-000002-1");
+    for (Path run : new Path[] {first, second}) {
+      Path lock = run.resolve(RunWriter.LOCK_FILE_NAME);
+      Files.delete(lock);
+      Files.createDirectory(lock);
+    }
+
+    try (CapturedLogs logs = new CapturedLogs(OldRuns.class)) {
+      OldRuns.delete(runs, current, 0);
+
+      assertThat(logs.warnings())
+          .singleElement()
+          .asString()
+          .startsWith("Could not check whether 2 runs have finished, so they are kept: " + first)
+          .contains(", " + second + " (");
+      assertThat(logs.thrown()).isEmpty();
+    }
+    assertThat(first.resolve("run.json")).exists();
+    assertThat(second.resolve("run.json")).exists();
   }
 
   @Test

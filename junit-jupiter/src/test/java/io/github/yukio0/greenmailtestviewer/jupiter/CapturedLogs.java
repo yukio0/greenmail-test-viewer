@@ -1,6 +1,7 @@
 package io.github.yukio0.greenmailtestviewer.jupiter;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -40,6 +41,14 @@ final class CapturedLogs implements AutoCloseable {
 
   List<String> infos() {
     return messages(Level.INFO);
+  }
+
+  /** The exceptions logged with the messages, such as to print their stack traces. */
+  List<Throwable> thrown() {
+    return records.stream()
+        .map(LogRecord::getThrown)
+        .filter(Objects::nonNull)
+        .collect(Collectors.toList());
   }
 
   private List<String> messages(Level level) {

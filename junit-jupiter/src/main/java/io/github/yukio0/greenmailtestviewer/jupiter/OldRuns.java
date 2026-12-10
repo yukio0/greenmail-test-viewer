@@ -25,6 +25,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -209,12 +210,46 @@ final class OldRuns {
       runs = children.filter(OldRuns::isRunDirectory).collect(Collectors.toList());
     }
     List<Path> finished = new ArrayList<>();
+    Map<Path, IOException> unchecked = new TreeMap<>();
     for (Path run : runs) {
-      if (!run.equals(currentRun) && isFinished(run)) {
-        finished.add(run);
+      if (run.equals(currentRun)) {
+        continue;
+      }
+      try {
+        if (isFinished(run)) {
+          finished.add(run);
+        }
+      } catch (IOException e) {
+        // Such as the lock of a run of another user. The run may still be running, so it is kept,
+        // and the other runs are cleaned up all the same.
+        unchecked.put(run, e);
       }
     }
+    warnUnchecked(unchecked);
     return finished;
+  }
+
+  // One warning without stack traces for all of them, as it comes again each time the tests run
+  // while they are there.
+  private static void warnUnchecked(Map<Path, IOException> unchecked) {
+    if (unchecked.size() == 1) {
+      Map.Entry<Path, IOException> run = unchecked.entrySet().iterator().next();
+      LOGGER.log(
+          Level.WARNING,
+          "Could not check whether the run "
+              + run.getKey()
+              + " has finished, so it is kept: "
+              + run.getValue());
+    } else if (unchecked.size() > 1) {
+      LOGGER.log(
+          Level.WARNING,
+          "Could not check whether "
+              + unchecked.size()
+              + " runs have finished, so they are kept: "
+              + unchecked.entrySet().stream()
+                  .map(run -> run.getKey() + " (" + run.getValue() + ")")
+                  .collect(Collectors.joining(", ")));
+    }
   }
 
   /**
@@ -296,7 +331,7 @@ final class OldRuns {
     }
   }
 
-  private static boolean isFinished(Path run) {
+  private static boolean isFinished(Path run) throws IOException {
     // Not checked through its lock file: on Linux, closing a channel to it would release this JVM's
     // lock.
     if (RunWriter.isInProgressInThisJvm(run)) {
@@ -315,14 +350,6 @@ final class OldRuns {
       return true;
     } catch (OverlappingFileLockException e) {
       // Locked by this JVM through another path.
-      return false;
-    } catch (IOException e) {
-      // Such as the lock of a run of another user. The run may still be running, so it is kept,
-      // and the other runs are cleaned up all the same.
-      LOGGER.log(
-          Level.WARNING,
-          "Could not check whether the run " + run + " has finished, so it is kept.",
-          e);
       return false;
     }
   }

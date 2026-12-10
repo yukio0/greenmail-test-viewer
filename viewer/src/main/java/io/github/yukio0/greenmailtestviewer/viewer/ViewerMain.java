@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.net.BindException;
+import java.net.InetSocketAddress;
 import java.nio.file.Path;
 
 /** Starts the viewer: {@code java -jar greenmail-test-viewer.jar [options]}. */
@@ -128,9 +129,17 @@ public final class ViewerMain {
         + port
         + ", start the viewer with another port, such as --port "
         + other
-        + ", and set the JUnit configuration parameter greenmail.testviewer.viewer-url to"
-        + " http://127.0.0.1:"
-        + other
+        + ", and set the JUnit configuration parameter greenmail.testviewer.viewer-url to "
+        + origin(host, other)
         + ", so that the links logged for failed tests open this viewer.";
+  }
+
+  // As the viewer tells it once it runs.
+  private static String origin(String host, int port) {
+    InetSocketAddress address = new InetSocketAddress(host, port);
+    if (address.isUnresolved()) {
+      return "http://" + (host.contains(":") ? "[" + host + "]" : host) + ":" + port;
+    }
+    return ViewerServer.origin(address.getAddress(), port);
   }
 }

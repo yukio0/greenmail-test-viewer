@@ -73,17 +73,19 @@ final class ViewerServer implements AutoCloseable {
   }
 
   URI url() {
-    InetAddress address = server.getAddress().getAddress();
-    String host;
-    if (address.isAnyLocalAddress() || address.isLoopbackAddress()) {
-      host = address.isLoopbackAddress() ? address.getHostAddress() : "localhost";
-    } else {
-      host = address.getHostAddress();
-    }
+    return URI.create(origin(server.getAddress().getAddress(), port()) + "/");
+  }
+
+  /**
+   * The URL of a viewer that listens on the given address and port, without a path: localhost for
+   * the wildcard address, and the IP address otherwise.
+   */
+  static String origin(InetAddress address, int port) {
+    String host = address.isAnyLocalAddress() ? "localhost" : address.getHostAddress();
     if (host.contains(":")) {
       host = "[" + host + "]";
     }
-    return URI.create("http://" + host + ":" + port() + "/");
+    return "http://" + host + ":" + port;
   }
 
   @Override

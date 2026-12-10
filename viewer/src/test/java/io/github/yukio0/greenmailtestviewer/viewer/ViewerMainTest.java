@@ -31,6 +31,19 @@ class ViewerMainTest {
   }
 
   @Test
+  void tellsTheUrlOfTheAddressThatTheViewerIsToListenOn() {
+    BindException e = new BindException("Address in use");
+
+    assertThat(ViewerMain.listenError("::1", 3080, e))
+        .contains(" to http://[0:0:0:0:0:0:0:1]:3081, ");
+    assertThat(ViewerMain.listenError("192.168.1.10", 3080, e))
+        .contains(" to http://192.168.1.10:3081, ");
+    // Like the URL that the viewer tells once it runs.
+    assertThat(ViewerMain.listenError("0.0.0.0", 3080, e)).contains(" to http://localhost:3081, ");
+    assertThat(ViewerMain.listenError("::", 3080, e)).contains(" to http://localhost:3081, ");
+  }
+
+  @Test
   void aTakenPortGetsTheHint() throws IOException {
     try (ServerSocket taken = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         RecordStore store = new RecordStore(List.of(project))) {

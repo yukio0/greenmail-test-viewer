@@ -21,7 +21,7 @@ final class ViewerLink {
    * tests run again. The viewer opens the latest result when the run is no longer kept.
    */
   static Optional<String> forTest(Optional<String> configured, String uniqueId, String runName) {
-    String url = configured.map(String::trim).orElse(DEFAULT_URL);
+    String url = configured.map(String::strip).orElse(DEFAULT_URL);
     if (url.isEmpty() || url.toLowerCase(Locale.ROOT).equals(NONE)) {
       return Optional.empty();
     }

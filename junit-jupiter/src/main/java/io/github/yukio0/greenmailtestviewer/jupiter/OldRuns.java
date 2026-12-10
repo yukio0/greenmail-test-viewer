@@ -78,7 +78,7 @@ final class OldRuns {
       return DEFAULT_KEEP_RUNS;
     }
     try {
-      int keepRuns = Integer.parseInt(configured.trim());
+      int keepRuns = Integer.parseInt(configured.strip());
       if (keepRuns >= 0) {
         return keepRuns;
       }

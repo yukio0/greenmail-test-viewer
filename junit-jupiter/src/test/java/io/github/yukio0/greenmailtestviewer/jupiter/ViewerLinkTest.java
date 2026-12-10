@@ -28,5 +28,7 @@ class ViewerLinkTest {
   void isLeftOutWhenTurnedOff() {
     assertThat(ViewerLink.forTest(Optional.of("NONE"), TEST, RUN)).isEmpty();
     assertThat(ViewerLink.forTest(Optional.of(" "), TEST, RUN)).isEmpty();
+    assertThat(ViewerLink.forTest(Optional.of("　"), TEST, RUN)).isEmpty();
+    assertThat(ViewerLink.forTest(Optional.of("none　"), TEST, RUN)).isEmpty();
   }
 }

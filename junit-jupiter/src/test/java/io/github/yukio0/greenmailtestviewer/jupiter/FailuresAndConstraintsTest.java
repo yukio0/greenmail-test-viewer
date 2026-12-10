@@ -863,6 +863,8 @@ class FailuresAndConstraintsTest {
     void usesTheDefaultForAnInvalidNumberOfRunsToKeep() {
       assertThat(OldRuns.keepRuns(null)).isEqualTo(20);
       assertThat(OldRuns.keepRuns("5")).isEqualTo(5);
+      assertThat(OldRuns.keepRuns(" 5　")).isEqualTo(5);
+      assertThat(OldRuns.keepRuns("　")).isEqualTo(20);
       assertThat(OldRuns.keepRuns("0")).isEqualTo(0);
       assertThat(OldRuns.keepRuns("-1")).isEqualTo(20);
       assertThat(OldRuns.keepRuns("many")).isEqualTo(20);

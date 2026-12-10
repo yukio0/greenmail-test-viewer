@@ -17,9 +17,9 @@ final class OutputDirectory {
    * build/greenmail-test-viewer} otherwise, relative to the working directory of the module.
    */
   static Path resolve(Optional<String> configured, Path workingDirectory) {
-    // Trimmed like the other settings, as java.util.Properties keeps the spaces at the end of a
-    // value.
-    String directory = configured.map(String::trim).orElse("");
+    // Stripped like the other settings, as java.util.Properties keeps the spaces at the end of a
+    // value. Not trimmed, which keeps full-width spaces.
+    String directory = configured.map(String::strip).orElse("");
     if (!directory.isEmpty()) {
       return workingDirectory.resolve(directory).normalize();
     }

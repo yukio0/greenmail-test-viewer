@@ -34,6 +34,13 @@ class OutputDirectoryTest {
   }
 
   @Test
+  void leavesOutTheSpacesAroundAConfiguredDirectory() {
+    // Such as at the end of a line of junit-platform.properties, which java.util.Properties keeps.
+    assertThat(OutputDirectory.resolve(Optional.of(" build/reports/mail \t"), workingDirectory))
+        .isEqualTo(workingDirectory.resolve("build").resolve("reports").resolve("mail"));
+  }
+
+  @Test
   void usesAConfiguredAbsoluteDirectoryAsIs(@TempDir Path elsewhere) {
     assertThat(OutputDirectory.resolve(Optional.of(elsewhere.toString()), workingDirectory))
         .isEqualTo(elsewhere);

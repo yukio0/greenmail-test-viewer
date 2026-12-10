@@ -17,8 +17,11 @@ final class OutputDirectory {
    * build/greenmail-test-viewer} otherwise, relative to the working directory of the module.
    */
   static Path resolve(Optional<String> configured, Path workingDirectory) {
-    if (configured.isPresent() && !configured.get().isBlank()) {
-      return workingDirectory.resolve(configured.get()).normalize();
+    // Trimmed like the other settings, as java.util.Properties keeps the spaces at the end of a
+    // value.
+    String directory = configured.map(String::trim).orElse("");
+    if (!directory.isEmpty()) {
+      return workingDirectory.resolve(directory).normalize();
     }
     String buildDirectory = Files.exists(workingDirectory.resolve("pom.xml")) ? "target" : "build";
     return workingDirectory.resolve(buildDirectory).resolve(DIRECTORY_NAME).normalize();

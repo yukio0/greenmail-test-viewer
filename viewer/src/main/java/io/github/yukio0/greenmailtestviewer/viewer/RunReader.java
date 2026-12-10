@@ -542,7 +542,9 @@ final class RunReader {
     }
 
     void listed(FileTime before, boolean complete) {
-      modified = complete && isSettled(before) ? before : null;
+      // Only once the files were checked after the change, which is done when it settled. It may
+      // settle only while the folder is read, after the check was left out.
+      modified = complete && before != null && before.equals(checked) ? before : null;
     }
 
     void forget() {

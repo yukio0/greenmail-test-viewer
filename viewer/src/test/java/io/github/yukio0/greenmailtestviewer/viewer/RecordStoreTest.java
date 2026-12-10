@@ -31,6 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -495,14 +496,8 @@ class RecordStoreTest {
     store.refresh(true);
     MailRecord welcome = mails().get(0);
 
-    // Replaced as the extension writes its files, which changes the folder.
-    Path temporary = messages.resolve(".000002.eml.test.tmp");
-    Files.writeString(temporary, RecordFiles.eml("Report again", "Body of Report again"));
-    Files.move(
-        temporary,
-        messages.resolve("000002.eml"),
-        StandardCopyOption.ATOMIC_MOVE,
-        StandardCopyOption.REPLACE_EXISTING);
+    replace(
+        messages.resolve("000002.eml"), RecordFiles.eml("Report again", "Body of Report again"));
     // Not looked at while the folder changes, as while a run is written.
     assertThat(store.refresh(false)).isFalse();
     assertThat(subjects()).containsExactly("Welcome", "Report");
@@ -512,6 +507,46 @@ class RecordStoreTest {
     assertThat(subjects()).containsExactly("Welcome", "Report again");
     assertThat(mails().get(0)).isSameAs(welcome);
     assertThat(store.refresh(false)).isFalse();
+  }
+
+  @Test
+  void readsAgainAMailWhoseFileWasReplacedWhenItsFolderSettlesWhileTheFolderIsRead()
+      throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    run.testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+    Path messages = run.directory().resolve("messages");
+    Path third = messages.resolve("000003.eml");
+    AtomicReference<Instant> settled = new AtomicReference<>();
+    RecordStore slowStore =
+        storeReading(eml -> {
+          // Read until the change of the folder settled.
+          Instant until = settled.get();
+          while (eml.equals(third) && until != null && Instant.now().isBefore(until)) {
+            try {
+              Thread.sleep(10);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+              throw new IOException(e);
+            }
+          }
+        });
+    try {
+      slowStore.refresh(true);
+      replace(
+          messages.resolve("000002.eml"), RecordFiles.eml("Report again", "Body of Report again"));
+      run.testMail(SIGNUP, "sendsThird", "Third", "2026-11-01T10:00:03.000Z");
+      // Changes settle after 5 seconds, which this change does while the third mail is read.
+      Instant changed = Instant.now().minus(Duration.ofSeconds(5)).plusMillis(500);
+      settled.set(changed.plus(Duration.ofSeconds(5)).plusMillis(50));
+      Files.setLastModifiedTime(messages, FileTime.from(changed));
+
+      slowStore.refresh(false);
+      slowStore.refresh(false);
+      assertThat(subjectsOf(slowStore)).containsExactly("Welcome", "Report again", "Third");
+    } finally {
+      slowStore.close();
+    }
   }
 
   @Test
@@ -1421,6 +1456,14 @@ class RecordStoreTest {
 
   private static FileTime anHourAgo() {
     return FileTime.from(Instant.now().minus(Duration.ofHours(1)));
+  }
+
+  // As the extension writes its files, which changes the folder.
+  private static void replace(Path file, String content) throws IOException {
+    Path temporary = file.resolveSibling("." + file.getFileName() + ".test.tmp");
+    Files.writeString(temporary, content);
+    Files.move(
+        temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
   }
 
   private List<String> subjects() {

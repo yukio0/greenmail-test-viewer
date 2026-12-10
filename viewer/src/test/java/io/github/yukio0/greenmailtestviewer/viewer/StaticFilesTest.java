@@ -23,6 +23,8 @@ class StaticFilesTest {
   // Files next to the page. The link to "/" is the page itself.
   private static final Pattern INDEX_LINK =
       Pattern.compile("(?:src|href)=\"(?!#|/\"|[a-z]+:)([^\"]+)\"");
+  // Files next to the style sheet, such as icons.
+  private static final Pattern CSS_URL = Pattern.compile("url\\(\"(?![a-z]+:)([^\"]+)\"\\)");
 
   @Test
   void containsOnlyAsciiSoThatTheScreenIsInEnglish() throws Exception {
@@ -67,21 +69,28 @@ class StaticFilesTest {
     while (link.find()) {
       assertThat(directory().resolve(link.group(1))).as("link in index.html").isRegularFile();
     }
+    String styles = Files.readString(directory().resolve("styles.css"), StandardCharsets.UTF_8);
+    assertThat(styles).contains("url(\"attachment.svg\")");
+    Matcher url = CSS_URL.matcher(styles);
+    while (url.find()) {
+      assertThat(directory().resolve(url.group(1))).as("url in styles.css").isRegularFile();
+    }
   }
 
   @Test
-  void theIconIsAnSvgImage() throws Exception {
+  void theIconsAreSvgImages() throws Exception {
+    assertThat(svg("favicon.svg").getAttribute("viewBox")).isEqualTo("0 0 32 32");
+    assertThat(svg("attachment.svg").getAttribute("viewBox")).isEqualTo("0 0 16 16");
+  }
+
+  private static Element svg(String name) throws Exception {
     DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
     factory.setNamespaceAware(true);
     Element root =
-        factory
-            .newDocumentBuilder()
-            .parse(directory().resolve("favicon.svg").toFile())
-            .getDocumentElement();
-
-    assertThat(root.getNamespaceURI()).isEqualTo("http://www.w3.org/2000/svg");
-    assertThat(root.getLocalName()).isEqualTo("svg");
-    assertThat(root.getAttribute("viewBox")).isEqualTo("0 0 32 32");
+        factory.newDocumentBuilder().parse(directory().resolve(name).toFile()).getDocumentElement();
+    assertThat(root.getNamespaceURI()).as(name).isEqualTo("http://www.w3.org/2000/svg");
+    assertThat(root.getLocalName()).as(name).isEqualTo("svg");
+    return root;
   }
 
   private static List<Path> javaScriptFiles() throws Exception {

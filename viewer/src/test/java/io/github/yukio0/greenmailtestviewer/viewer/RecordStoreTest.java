@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.text.MessageFormat;
 import java.time.Duration;
@@ -482,6 +483,35 @@ class RecordStoreTest {
     Files.setLastModifiedTime(messages, FileTime.from(Instant.now()));
     store.refresh(false);
     assertThat(subjects()).containsExactly("First", "Second");
+  }
+
+  @Test
+  void readsAgainAMailWhoseFileWasReplacedOnceItsFolderSettled() throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    run.testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+    Path messages = run.directory().resolve("messages");
+    Files.setLastModifiedTime(messages, anHourAgo());
+    store.refresh(true);
+    MailRecord welcome = mails().get(0);
+
+    // Replaced as the extension writes its files, which changes the folder.
+    Path temporary = messages.resolve(".000002.eml.test.tmp");
+    Files.writeString(temporary, RecordFiles.eml("Report again", "Body of Report again"));
+    Files.move(
+        temporary,
+        messages.resolve("000002.eml"),
+        StandardCopyOption.ATOMIC_MOVE,
+        StandardCopyOption.REPLACE_EXISTING);
+    // Not looked at while the folder changes, as while a run is written.
+    assertThat(store.refresh(false)).isFalse();
+    assertThat(subjects()).containsExactly("Welcome", "Report");
+
+    Files.setLastModifiedTime(messages, FileTime.from(Instant.now().minus(Duration.ofMinutes(30))));
+    assertThat(store.refresh(false)).isTrue();
+    assertThat(subjects()).containsExactly("Welcome", "Report again");
+    assertThat(mails().get(0)).isSameAs(welcome);
+    assertThat(store.refresh(false)).isFalse();
   }
 
   @Test

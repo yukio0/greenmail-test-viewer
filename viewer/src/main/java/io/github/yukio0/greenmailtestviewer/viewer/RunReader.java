@@ -210,9 +210,10 @@ final class RunReader {
   }
 
   /**
-   * Reads the records of a folder that were not read yet, and those of {@code readAgain}. These
-   * keep what was read of them until they are read again or turn out to be unusable, so that they
-   * are still shown while their folder or files cannot be read for a while.
+   * Reads the records of a folder that were not read yet, those of {@code readAgain}, and those
+   * whose files were replaced. These keep what was read of them until they are read again or turn
+   * out to be unusable, so that they are still shown while their folder or files cannot be read for
+   * a while.
    */
   private <T> boolean scanFolder(
       String folderName,
@@ -234,6 +235,18 @@ final class RunReader {
     recordFolder.leaveOutIncomplete(recordFiles, entries);
     forgetSkippedFilesThatAreGone(folder, recordFiles);
     boolean changed = records.keySet().retainAll(recordFiles.keySet());
+    if (listedFolder.isToCheck(modified)) {
+      // Once after each change of the folder, such as a file replaced by another, when the change
+      // settled, so that it costs nothing while the run is written. A file changed in place does
+      // not change the folder, so it is read again only when its mail is opened.
+      for (Map.Entry<String, T> record : records.entrySet()) {
+        String number = record.getKey();
+        if (recordFolder.isReplaced(number, recordFiles.get(number), record.getValue())) {
+          readAgain.add(number);
+        }
+      }
+      listedFolder.checked(modified);
+    }
     readAgain.retainAll(records.keySet());
     Map<String, Future<FileContent>> filesAhead = new HashMap<>();
     for (Map.Entry<String, Path> file : recordFiles.entrySet()) {
@@ -347,6 +360,12 @@ final class RunReader {
           candidates,
           summary,
           emlVersions.get(number));
+    }
+
+    @Override
+    public boolean isReplaced(String number, Path file, MailRecord mail) {
+      // Only the .eml file, which the screen checks too when the mail is opened.
+      return !Objects.equals(OutputFiles.version(emlOf(number, file)), mail.fileVersion());
     }
 
     private MailSummary summary(String number, Path eml) throws IOException {
@@ -506,18 +525,32 @@ final class RunReader {
    */
   private static final class ListedFolder {
     private FileTime modified;
+    // The modification time of the folder when the files read from it were last checked.
+    private FileTime checked;
 
     boolean isUnchanged(FileTime now) {
       return modified != null && modified.equals(now);
     }
 
+    /** Whether to check the files read from the folder: once after each change, when it settled. */
+    boolean isToCheck(FileTime now) {
+      return isSettled(now) && !now.equals(checked);
+    }
+
+    void checked(FileTime now) {
+      checked = now;
+    }
+
     void listed(FileTime before, boolean complete) {
-      boolean settled = before != null && before.toInstant().isBefore(Instant.now().minus(SETTLED));
-      modified = complete && settled ? before : null;
+      modified = complete && isSettled(before) ? before : null;
     }
 
     void forget() {
       modified = null;
+    }
+
+    private static boolean isSettled(FileTime modified) {
+      return modified != null && modified.toInstant().isBefore(Instant.now().minus(SETTLED));
     }
   }
 
@@ -527,6 +560,10 @@ final class RunReader {
     default void readAhead(String number, Path file) {}
 
     T record(String number, Path file, JsonNode json) throws UnusableFileException;
+
+    default boolean isReplaced(String number, Path file, T record) {
+      return false;
+    }
 
     default Path alsoReadFrom(String number, Path file) {
       return null;

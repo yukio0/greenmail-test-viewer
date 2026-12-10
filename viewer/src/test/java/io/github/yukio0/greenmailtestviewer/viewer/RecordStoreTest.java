@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.RunFiles;
-import io.github.yukio0.greenmailtestviewer.viewer.RecordStore.Snapshot;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
@@ -31,7 +30,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -1165,22 +1163,115 @@ class RecordStoreTest {
     }
   }
 
-  private RecordStore storeReading(Consumer<Path> check) {
+  @Test
+  void keepsAMailToReadAgainUntilItsReplacedFileCanBeRead() throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    Path welcome = run.directory().resolve("messages").resolve("000001.eml");
+    AtomicBoolean locked = new AtomicBoolean(false);
+    RecordStore lockingStore =
+        storeReading(eml -> {
+          if (eml.equals(welcome) && locked.get()) {
+            throw new IOException("locked by the test");
+          }
+        });
+    try {
+      lockingStore.refresh(true);
+      MailRecord mail = mailsOf(lockingStore).get(0);
+      Files.writeString(welcome, RecordFiles.eml("Welcome again", "Body of Welcome again"));
+      locked.set(true);
+
+      lockingStore.readAgain(mail);
+      assertThat(lockingStore.refresh(false)).isFalse();
+      assertThat(mailsOf(lockingStore)).containsExactly(mail);
+      assertThat(lockingStore.problems()).singleElement().asString().contains(welcome.toString());
+
+      locked.set(false);
+      assertThat(lockingStore.refresh(false)).isTrue();
+      assertThat(subjectsOf(lockingStore)).containsExactly("Welcome again");
+      assertThat(lockingStore.problems()).isEmpty();
+      assertThat(lockingStore.refresh(false)).isFalse();
+    } finally {
+      lockingStore.close();
+    }
+  }
+
+  @Test
+  void keepsAMailToReadAgainWhileItsFolderCannotBeListed() throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    store.refresh(true);
+    Path messages = run.directory().resolve("messages");
+    Files.writeString(
+        messages.resolve("000001.eml"), RecordFiles.eml("Welcome again", "Body of Welcome again"));
+
+    store.readAgain(mails().get(0));
+    Runnable restore = TestFiles.denyListing(messages);
+    assumeTrue(restore != null, "The permission to list a directory cannot be taken away here");
+    try {
+      assertThat(store.refresh(false)).isFalse();
+      assertThat(subjects()).containsExactly("Welcome");
+    } finally {
+      restore.run();
+    }
+
+    assertThat(store.refresh(false)).isTrue();
+    assertThat(subjects()).containsExactly("Welcome again");
+  }
+
+  @Test
+  void leavesOutAMailToReadAgainWhoseReplacedFileCannotBeUsed() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    run.testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+    Path report = run.directory().resolve("messages").resolve("000002.eml");
+    AtomicBoolean broken = new AtomicBoolean(false);
+    RecordStore breakingStore =
+        storeReading(eml -> {
+          if (eml.equals(report) && broken.get()) {
+            throw new IllegalStateException("thrown by the test");
+          }
+        });
+    try {
+      breakingStore.refresh(true);
+      broken.set(true);
+
+      breakingStore.readAgain(mailsOf(breakingStore).get(1));
+      assertThat(breakingStore.refresh(false)).isTrue();
+      assertThat(subjectsOf(breakingStore)).containsExactly("Welcome");
+      assertThat(breakingStore.problems()).singleElement().asString().contains(report.toString());
+      assertThat(breakingStore.refresh(false)).isFalse();
+    } finally {
+      breakingStore.close();
+    }
+  }
+
+  private RecordStore storeReading(EmlCheck check) {
     MailReader reader =
         new MailReader() {
           @Override
           MimeMessage read(Path outputDirectory, Path eml) throws IOException {
-            check.accept(eml);
+            check.check(eml);
             return super.read(outputDirectory, eml);
           }
         };
     return new RecordStore(List.of(project), new SourceFinder(), reader);
   }
 
-  private static List<String> subjectsOf(RecordStore store) {
+  @FunctionalInterface
+  private interface EmlCheck {
+    void check(Path eml) throws IOException;
+  }
+
+  private static List<MailRecord> mailsOf(RecordStore store) {
     return store.snapshot().sources().stream()
         .flatMap(source -> source.runs().stream())
         .flatMap(run -> run.mails().stream())
+        .collect(Collectors.toList());
+  }
+
+  private static List<String> subjectsOf(RecordStore store) {
+    return mailsOf(store).stream()
         .map(mail -> mail.summary().subject())
         .collect(Collectors.toList());
   }
@@ -1245,11 +1336,7 @@ class RecordStoreTest {
   }
 
   private List<MailRecord> mails() {
-    Snapshot snapshot = store.snapshot();
-    return snapshot.sources().stream()
-        .flatMap(source -> source.runs().stream())
-        .flatMap(run -> run.mails().stream())
-        .collect(Collectors.toList());
+    return mailsOf(store);
   }
 
   private static final class InlineExecutor extends AbstractExecutorService {

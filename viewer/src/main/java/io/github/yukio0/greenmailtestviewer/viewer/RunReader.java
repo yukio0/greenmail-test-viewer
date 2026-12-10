@@ -58,7 +58,7 @@ final class RunReader {
   private final Map<Path, Skipped> skipped = new HashMap<>();
   private final ListedFolder testsFolder = new ListedFolder();
   private final ListedFolder messagesFolder = new ListedFolder();
-  // The numbers of the mails to read again at the next scan.
+  // The numbers of the mails to read again at the next scans, until they are read again.
   private final Set<String> mailsToReadAgain = new HashSet<>();
   private Run run;
 
@@ -89,7 +89,10 @@ final class RunReader {
     return info != null;
   }
 
-  /** Has the next scan read a mail of this run again, unless it was read again since. */
+  /**
+   * Has the next scans read a mail of this run again, unless it was read again since. The mail is
+   * kept as it was read until then.
+   */
   void readAgain(MailRecord mail) {
     String prefix = sourceId + "." + name + ".";
     if (!mail.id().startsWith(prefix)) {
@@ -196,24 +199,26 @@ final class RunReader {
   }
 
   private boolean scanTests() {
-    return scanFolder("tests", testsFolder, tests, this::testRecord);
+    return scanFolder("tests", testsFolder, tests, new HashSet<>(), this::testRecord);
   }
 
   private boolean scanMails() {
-    boolean changed = false;
     if (!mailsToReadAgain.isEmpty()) {
-      // Left out, so that they are read like new ones, or stay left out if they cannot be read.
-      changed = mails.keySet().removeAll(mailsToReadAgain);
-      mailsToReadAgain.clear();
       messagesFolder.forget();
     }
-    return scanFolder("messages", messagesFolder, mails, new MailFolder()) || changed;
+    return scanFolder("messages", messagesFolder, mails, mailsToReadAgain, new MailFolder());
   }
 
+  /**
+   * Reads the records of a folder that were not read yet, and those of {@code readAgain}. These
+   * keep what was read of them until they are read again or turn out to be unusable, so that they
+   * are still shown while their folder or files cannot be read for a while.
+   */
   private <T> boolean scanFolder(
       String folderName,
       ListedFolder listedFolder,
       Map<String, T> records,
+      Set<String> readAgain,
       RecordFolder<T> recordFolder) {
     Path folder = directory.resolve(folderName);
     FileTime modified = lastModified(folder);
@@ -229,9 +234,10 @@ final class RunReader {
     recordFolder.leaveOutIncomplete(recordFiles, entries);
     forgetSkippedFilesThatAreGone(folder, recordFiles);
     boolean changed = records.keySet().retainAll(recordFiles.keySet());
+    readAgain.retainAll(records.keySet());
     Map<String, Future<FileContent>> filesAhead = new HashMap<>();
     for (Map.Entry<String, Path> file : recordFiles.entrySet()) {
-      if (isNew(file.getValue(), records.containsKey(file.getKey()))) {
+      if (isNew(file.getValue(), isRead(file.getKey(), records, readAgain))) {
         Path path = file.getValue();
         filesAhead.put(file.getKey(), files.readFileAhead(path));
         recordFolder.readAhead(file.getKey(), path);
@@ -240,7 +246,7 @@ final class RunReader {
     boolean complete = true;
     for (Map.Entry<String, Path> file : recordFiles.entrySet()) {
       String number = file.getKey();
-      if (records.containsKey(number) || isSkipped(file.getValue())) {
+      if (isRead(number, records, readAgain) || isSkipped(file.getValue())) {
         continue;
       }
       T record;
@@ -254,12 +260,15 @@ final class RunReader {
             e.modified(),
             recordFolder.alsoReadFrom(number, file.getValue()),
             recordFolder.alsoModifiedBeforeRead(number));
+        readAgain.remove(number);
+        changed |= records.remove(number) != null;
         continue;
       }
       if (record == null) {
         complete = false;
         continue;
       }
+      readAgain.remove(number);
       records.put(number, record);
       changed = true;
     }
@@ -398,6 +407,10 @@ final class RunReader {
             + " setting maxHeapSize on the Gradle task.",
         eml,
         e.toString());
+  }
+
+  private static boolean isRead(String number, Map<String, ?> records, Set<String> readAgain) {
+    return records.containsKey(number) && !readAgain.contains(number);
   }
 
   private boolean isNew(Path file, boolean read) {

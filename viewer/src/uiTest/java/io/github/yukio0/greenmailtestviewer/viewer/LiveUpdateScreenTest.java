@@ -421,6 +421,10 @@ class LiveUpdateScreenTest extends ScreenTestBase {
 
     assertThat(detailHeading()).hasText("Welcome again");
     assertThat(tabPanel()).containsText("Body of Welcome again");
+
+    // The list as well, once the mail was read again.
+    readRecordsAgain();
+    assertThat(card("Welcome again")).isVisible();
   }
 
   @Test

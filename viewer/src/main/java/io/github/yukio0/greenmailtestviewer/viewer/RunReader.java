@@ -58,6 +58,8 @@ final class RunReader {
   private final Map<Path, Skipped> skipped = new HashMap<>();
   private final ListedFolder testsFolder = new ListedFolder();
   private final ListedFolder messagesFolder = new ListedFolder();
+  // The numbers of the mails to read again at the next scan.
+  private final Set<String> mailsToReadAgain = new HashSet<>();
   private Run run;
 
   RunReader(
@@ -85,6 +87,19 @@ final class RunReader {
 
   boolean hasInfo() {
     return info != null;
+  }
+
+  /** Has the next scan read a mail of this run again, unless it was read again since. */
+  void readAgain(MailRecord mail) {
+    String prefix = sourceId + "." + name + ".";
+    if (!mail.id().startsWith(prefix)) {
+      return;
+    }
+    String number = mail.id().substring(prefix.length());
+    // Compared by identity: a mail that was read again since is not read once more.
+    if (mails.get(number) == mail) {
+      mailsToReadAgain.add(number);
+    }
   }
 
   private boolean scanRun() {
@@ -141,6 +156,7 @@ final class RunReader {
     run = null;
     tests.clear();
     mails.clear();
+    mailsToReadAgain.clear();
     testsFolder.forget();
     messagesFolder.forget();
   }
@@ -184,7 +200,14 @@ final class RunReader {
   }
 
   private boolean scanMails() {
-    return scanFolder("messages", messagesFolder, mails, new MailFolder());
+    boolean changed = false;
+    if (!mailsToReadAgain.isEmpty()) {
+      // Left out, so that they are read like new ones, or stay left out if they cannot be read.
+      changed = mails.keySet().removeAll(mailsToReadAgain);
+      mailsToReadAgain.clear();
+      messagesFolder.forget();
+    }
+    return scanFolder("messages", messagesFolder, mails, new MailFolder()) || changed;
   }
 
   private <T> boolean scanFolder(
@@ -261,6 +284,8 @@ final class RunReader {
   private final class MailFolder implements RecordFolder<MailRecord> {
     private final Map<String, Future<MailSummary>> summariesAhead = new HashMap<>();
     private final Map<String, FileTime> emlModified = new HashMap<>();
+    // Taken before the file is read, so that a file replaced meanwhile is read again later.
+    private final Map<String, String> emlVersions = new HashMap<>();
 
     @Override
     public void leaveOutIncomplete(Map<String, Path> recordFiles, List<Path> entries) {
@@ -276,6 +301,7 @@ final class RunReader {
     public void readAhead(String number, Path file) {
       Path eml = emlOf(number, file);
       emlModified.put(number, lastModified(eml));
+      emlVersions.put(number, OutputFiles.version(eml));
       summariesAhead.put(number, files.readAhead(() -> summarize(eml)));
     }
 
@@ -310,7 +336,8 @@ final class RunReader {
           timestamp(json, "capturedAt"),
           deliveredTo,
           candidates,
-          summary);
+          summary,
+          emlVersions.get(number));
     }
 
     private MailSummary summary(String number, Path eml) throws IOException {
@@ -324,6 +351,7 @@ final class RunReader {
         }
       }
       emlModified.put(number, lastModified(eml));
+      emlVersions.put(number, OutputFiles.version(eml));
       return summarize(eml);
     }
 

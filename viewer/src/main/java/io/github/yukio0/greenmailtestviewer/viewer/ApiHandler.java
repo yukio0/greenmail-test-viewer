@@ -14,15 +14,13 @@ import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -220,7 +218,7 @@ final class ApiHandler implements HttpHandler {
     Run run = snapshot.runOfMail(mail.id());
     if (path.size() == 2 && path.get(1).equals("record")) {
       Map<String, Object> record = JsonViews.mailRecord(mail, snapshot.sourceOfRun(run.id()), run);
-      record.put(FILE_VERSION, fileVersion(mail.eml()));
+      record.put(FILE_VERSION, fileVersion(mail));
       Http.sendJson(exchange, 200, record);
       return;
     }
@@ -233,7 +231,7 @@ final class ApiHandler implements HttpHandler {
       return;
     }
     // Before the file is read, so that a file replaced meanwhile is read again later.
-    String fileVersion = fileVersion(mail.eml());
+    String fileVersion = fileVersion(mail);
     byte[] eml;
     MimeMessage message;
     try {
@@ -262,17 +260,16 @@ final class ApiHandler implements HttpHandler {
   }
 
   /**
-   * The modification time and size of a mail file, which change when the file is replaced, so that
-   * the UI reads the mail again only then. Not through a link, as the mail is not read through one.
+   * The version of a mail file, which changes when the file is replaced, so that the UI reads the
+   * mail again only then. The scans do not look at the files of the mails that they read, so a mail
+   * whose file changed since is read again at the next scan, for the list and the search.
    */
-  static String fileVersion(Path eml) {
-    try {
-      BasicFileAttributes attributes =
-          Files.readAttributes(eml, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-      return attributes.lastModifiedTime() + ":" + attributes.size();
-    } catch (IOException e) {
-      return null;
+  private String fileVersion(MailRecord mail) {
+    String version = OutputFiles.version(mail.eml());
+    if (!Objects.equals(version, mail.fileVersion())) {
+      store.readAgain(mail);
     }
+    return version;
   }
 
   private void raw(HttpExchange exchange, MailRecord mail, byte[] eml, MimeMessage message)

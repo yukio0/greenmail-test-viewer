@@ -29,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -85,6 +86,8 @@ final class RecordStore implements AutoCloseable {
   // Deleted output directories, such as by "gradle clean", are checked at every scan, so that the
   // results of "gradle clean test" appear within seconds.
   private final Set<Path> deleted = new LinkedHashSet<>();
+  // Added to by requests, which do not wait for a scan.
+  private final Set<MailRecord> mailsToReadAgain = ConcurrentHashMap.newKeySet();
   private long revision;
   // A scan that failed midway may have read changes that it did not publish.
   private boolean unpublished;
@@ -116,6 +119,14 @@ final class RecordStore implements AutoCloseable {
     return problems;
   }
 
+  /**
+   * Has the next scan read a mail again, such as when its file was replaced. The scans do not look
+   * at the files of the mails that they read, so that finished runs cost almost nothing.
+   */
+  void readAgain(MailRecord mail) {
+    mailsToReadAgain.add(mail);
+  }
+
   synchronized boolean refresh(boolean discover) {
     boolean changed = unpublished;
     unpublished = true;
@@ -123,6 +134,13 @@ final class RecordStore implements AutoCloseable {
       changed |= discoverSources();
     }
     changed |= readWrittenAgain();
+    for (Iterator<MailRecord> it = mailsToReadAgain.iterator(); it.hasNext(); ) {
+      MailRecord mail = it.next();
+      it.remove();
+      for (SourceReader reader : readers.values()) {
+        reader.readAgain(mail);
+      }
+    }
     for (Iterator<SourceReader> it = readers.values().iterator(); it.hasNext(); ) {
       SourceReader reader = it.next();
       SourceFinder.Found again = finder.foundAgain(reader.directory(), roots);

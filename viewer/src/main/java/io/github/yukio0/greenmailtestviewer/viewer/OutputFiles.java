@@ -27,6 +27,20 @@ final class OutputFiles {
   }
 
   /**
+   * The modification time and size of a file, which change when it is replaced, or null if they
+   * cannot be read. Not through a link, as the files are not read through one.
+   */
+  static String version(Path file) {
+    try {
+      BasicFileAttributes attributes =
+          Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      return attributes.lastModifiedTime() + ":" + attributes.size();
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  /**
    * Throws {@link LinkedFileException} when the path, or a directory between the output directory
    * and it, is a link, and {@link NoSuchFileException} when it does not exist.
    */

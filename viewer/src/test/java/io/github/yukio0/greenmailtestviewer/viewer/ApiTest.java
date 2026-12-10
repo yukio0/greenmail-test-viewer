@@ -40,6 +40,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -798,6 +801,31 @@ class ApiTest {
     assertThat(json("/api/messages/" + id + "/record").path("fileVersion").isNull()).isTrue();
     assertThat(get("/api/messages/" + id).statusCode()).isEqualTo(404);
     assertThat(get("/api/messages/unknown/record").statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void theListTellsWhatAReplacedMailFileHasOnceTheMailIsChecked() throws Exception {
+    String id = message("Welcome").path("id").asText();
+    Path messages = run.directory().resolve("messages");
+    // Not listed again by the scans, as in a run that finished long ago.
+    FileTime old = FileTime.from(Instant.now().minus(Duration.ofHours(1)));
+    Files.setLastModifiedTime(messages, old);
+    store.refresh(false);
+
+    Files.writeString(
+        messages.resolve("000001.eml"), RecordFiles.eml("Welcome again", "Body of Welcome again"));
+    Files.setLastModifiedTime(messages, old);
+    store.refresh(false);
+    assertThat(json("/api/messages/" + id + "/record").path("fileVersion").asText()).isNotBlank();
+    store.refresh(false);
+
+    assertThat(message("Welcome again").path("id").asText()).isEqualTo(id);
+    assertThat(subjects("/api/messages?q=again")).containsExactly("Welcome again");
+
+    // A mail whose file did not change since is not read again.
+    json("/api/messages/" + id + "/record");
+    json("/api/messages/" + id);
+    assertThat(store.refresh(false)).isFalse();
   }
 
   @Test

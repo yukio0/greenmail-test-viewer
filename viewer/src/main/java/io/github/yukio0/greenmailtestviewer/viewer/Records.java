@@ -245,6 +245,9 @@ final class Records {
     private final List<String> deliveredTo;
     private final List<TestRef> candidates;
     private final MailSummary summary;
+    // The version of the mail file, as OutputFiles.version tells it, that the summary was read
+    // from. Null if it could not be read.
+    private final String fileVersion;
     private final String searchText;
 
     MailRecord(
@@ -255,7 +258,8 @@ final class Records {
         Timestamp capturedAt,
         List<String> deliveredTo,
         List<TestRef> candidates,
-        MailSummary summary) {
+        MailSummary summary,
+        String fileVersion) {
       this.id = id;
       this.eml = eml;
       this.phase = phase;
@@ -264,6 +268,7 @@ final class Records {
       this.deliveredTo = List.copyOf(deliveredTo);
       this.candidates = List.copyOf(candidates);
       this.summary = summary;
+      this.fileVersion = fileVersion;
       this.searchText = searchText(summary, test, deliveredTo, candidates);
     }
 
@@ -338,6 +343,10 @@ final class Records {
 
     MailSummary summary() {
       return summary;
+    }
+
+    String fileVersion() {
+      return fileVersion;
     }
   }
 

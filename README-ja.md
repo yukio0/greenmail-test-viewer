@@ -19,7 +19,7 @@ JUnit のテストが [GreenMail](https://greenmail-mail-test.github.io/greenmai
 
 | | 対応 |
 | --- | --- |
-| Java | 11 以上（テスト、ビューア、プラグインを使う Gradle） |
+| Java | 11 以上（テスト、ビューア、プラグインを使うときに Gradle を動かす JVM） |
 | GreenMail | 2.1.x（2.1.0 以上） |
 | プロトコル | GreenMail が SMTP か SMTPS で受け取ったメール |
 | JUnit | 5.6 以上 |
@@ -170,12 +170,6 @@ java -jar greenmail-test-viewer.jar --open
 
 ![Failed only で失敗したテストを選んだところ。真ん中にそのテストが送ったメール、右にアサーションのエラーが出ている](.github/readme/viewer-failed-test.png)
 
-テストごとのいちばん新しい結果の代わりに 1 つの実行を見るときは、上部の **Run** でその実行を選びます。
-
-前の実行からメールの何が変わったかを見るときは、メールの **Diff** タブを開きます。同じテストが前の実行で送ったメール、または **Compare with** で選んだ実行で送ったメールと比べます。`Date`・`Message-ID`・`Received` のように毎回変わるヘッダは、**Ignore headers that change every time** を外さないかぎり比べません。比べられるのは、残している実行（`keep-runs`）だけです。
-
-![メールの Diff タブ。前の実行から変わった件名・宛先とテキストの行が出て、変わった語に印が付いている](.github/readme/viewer-diff.png)
-
 | 表示 | 意味 |
 | --- | --- |
 | `Earlier run` | モジュールの最新の実行より古い結果です。今回はそのテストを流さなかった、クラスごと無効にした、などのときに出ます。マウスを重ねると、その実行の日時が出ます。 |
@@ -185,6 +179,12 @@ java -jar greenmail-test-viewer.jar --open
 | `(Outside tests)` | クラスの実行中に、どのテストにも属さずに受け取ったメールです。`@BeforeAll`・`@AfterAll` やテストの合間に送ったものなどです。 |
 | `(Outside test classes)` | テストクラスが始まる前に受け取ったメールです。前のクラスと共有している GreenMail に届いたものなどです。 |
 | `(Ambiguous)` | 複数のテストが同時に同じ GreenMail を使っていたときに受け取ったメールです。候補のテストを一緒に表示します。 |
+
+テストごとのいちばん新しい結果の代わりに 1 つの実行を見るときは、上部の **Run** でその実行を選びます。
+
+前の実行からメールの何が変わったかを見るときは、メールの **Diff** タブを開きます。同じテストが前の実行で送ったメール、または **Compare with** で選んだ実行で送ったメールと比べます。`Date`・`Message-ID`・`Received` のように毎回変わるヘッダは、**Ignore headers that change every time** を外さないかぎり比べません。比べられるのは、残している実行（`keep-runs`）だけです。
+
+![メールの Diff タブ。前の実行から変わった件名・宛先とテキストの行が出て、変わった語に印が付いている](.github/readme/viewer-diff.png)
 
 テストが失敗すると、拡張は、そのテストをビューアで開くリンクを、テストの出力の失敗のそばにログで出します：
 
@@ -196,7 +196,7 @@ INFO: sendsWelcomeMail() failed. See its emails in GreenMail Test Viewer: http:/
 
 ## フィールドにない GreenMail を登録する
 
-ヘルパークラスが持っているなど、GreenMail がほかの場所にある場合は、`GreenMailTestViewerExtension.watch` で登録します。登録した GreenMail は、拡張を使うすべてのテストクラスで使われます。
+ヘルパークラスが持っているなど、GreenMail がほかの場所にある場合は、`GreenMailTestViewerExtension.watch` で登録します。登録した GreenMail のメールは、拡張を使うすべてのテストクラスで記録されます。
 
 ```java
 @GreenMailTestViewer
@@ -280,7 +280,7 @@ java -jar greenmail-test-viewer.jar --open --dir ci-emails
 
 | オプション | 既定値 | 意味 |
 | --- | --- | --- |
-| `--dir <directory>` | カレントフォルダ | 記録を探す場所。記録のあるフォルダは、目印のファイルで 8 階層の深さまで探します。記録のあるフォルダそのものを指定することもできます。複数指定できます。 |
+| `--dir <directory>` | カレントフォルダ | 記録を探す場所。記録のあるフォルダは、8 階層の深さまで探します。記録のあるフォルダそのものを指定することもできます。複数指定できます。 |
 | `--host <address>` | `127.0.0.1` | 待ち受けるアドレス。ビューアには認証がないので、このアドレスにアクセスできる人は誰でもメールを読めます。 |
 | `--port <port>` | `3080` | 待ち受けるポート。`0` にすると空いているポートを使います。 |
 | `--allowed-host <name>` | | このホスト名への要求にも応えます。ポートは付けずに書きます（`myhost:3080` ではなく `myhost`）。複数指定できます。 |
@@ -302,7 +302,7 @@ greenmailTestViewer {
 | `host` | `--args=--host=<address>` | `127.0.0.1` |
 | `port` | `--port` | `3080` |
 | `allowedHosts` | `--args=--allowed-host=<name>` | |
-| `open` | `--no-open`、`--open`（Gradle 8.2 以降） | `true` |
+| `open` | `--no-open`。Gradle 8.2 以降は `--open` も | `true` |
 | `viewerVersion` | | プラグインの版 |
 
 `directories` の相対パスは、プロジェクトのフォルダから見たものです。コマンドラインでは、タスクのオプション `--dir`・`--port`・`--no-open`・`--open` が、ビルドスクリプトの設定より優先されます。ほかのオプション（`--host` や `--block-remote-css-and-fonts` など）は `--args` でビューアに渡します：
@@ -322,7 +322,7 @@ exec-maven-plugin では、オプションを `<arguments>` に書くか、コ�
 
 ## 対応していないもの
 
-- STARTTLS、IMAP、POP3
+- STARTTLS
 - ずっと動かしておく SMTP サーバとしての使い方（Mailpit を使ってください）
 - ビューアでのメールの送信、既読にすること、削除
 - 認証（ビューアにアクセスできる人は、誰でもメールを読めます）

@@ -19,10 +19,10 @@ report for emails.
   separately.
 - **No change to your GreenMail setup.** The extension finds GreenMail instances in the fields of
   the test class: `GreenMailExtension`, a `GreenMail` you start yourself, or a Spring bean.
-- **Files, not a server.** The records are files in `build/` (Gradle) or `target/` (Maven). The
-  viewer is a separate program, so it can be opened after the tests have finished, and none of its
-  dependencies enter your test classpath. The records of a CI build can be downloaded and opened
-  the same way ([Emails sent in CI](#emails-sent-in-ci)).
+- **Kept in files, not in a server.** The records are files in `build/` (Gradle) or `target/`
+  (Maven). The viewer is a separate program, so it can be opened after the tests have finished, and
+  none of its dependencies enter your test classpath. The records of a CI build can be downloaded
+  and opened the same way ([Emails sent in CI](#emails-sent-in-ci)).
 - **The latest result of every test.** Run one test class from the IDE, and the viewer still shows
   the other tests from their last run.
 - **Shows what changed since an earlier run.** The **Diff** tab compares an email with the one that
@@ -34,7 +34,7 @@ report for emails.
 
 | | Supported |
 | --- | --- |
-| Java | 11 or later, for the tests, the viewer, and Gradle when you use the plugin |
+| Java | 11 or later, for the tests, the viewer, and the JVM that runs Gradle with the plugin |
 | GreenMail | 2.1.x (2.1.0 or later) |
 | Protocols | Emails that GreenMail receives over SMTP or SMTPS |
 | JUnit | 5.6 or later |
@@ -206,16 +206,6 @@ of the selected test or class.
 
 ![A failed test selected with Failed only: the email it sent in the middle, and its assertion error on the right](.github/readme/viewer-failed-test.png)
 
-To see a single run rather than the latest result of each test, choose it in **Run** at the top.
-
-To see what changed in an email since an earlier run, open its **Diff** tab. It compares the email
-with the one that the same test sent in the earlier run, or in a run that you choose in
-**Compare with**. Headers that differ in every email, such as `Date`, `Message-ID` and `Received`,
-are left out unless you clear **Ignore headers that change every time**. Only the kept runs
-(`keep-runs`) can be compared.
-
-![The Diff tab of an email: the lines of its summary and text that changed since the earlier run, with the changed words marked](.github/readme/viewer-diff.png)
-
 | Label | Meaning |
 | --- | --- |
 | `Earlier run` | The result is older than the latest run of the module, for example because the test did not run this time, or its class was disabled. Hover over it to see the date of that run. |
@@ -226,6 +216,16 @@ are left out unless you clear **Ignore headers that change every time**. Only th
 | `(Outside test classes)` | Emails received before a test class started, for example by a GreenMail instance shared with an earlier class. |
 | `(Ambiguous)` | Emails received while several tests used the same GreenMail instance at the same time. The possible tests are listed. |
 
+To see a single run rather than the latest result of each test, choose it in **Run** at the top.
+
+To see what changed in an email since an earlier run, open its **Diff** tab. It compares the email
+with the one that the same test sent in the earlier run, or in a run that you choose in
+**Compare with**. Headers that differ in every email, such as `Date`, `Message-ID` and `Received`,
+are left out unless you clear **Ignore headers that change every time**. Only the kept runs
+(`keep-runs`) can be compared.
+
+![The Diff tab of an email: the lines of its summary and text that changed since the earlier run, with the changed words marked](.github/readme/viewer-diff.png)
+
 When a test fails, the extension logs a link to it in the viewer, next to the failure in the output
 of the test:
 
@@ -233,7 +233,7 @@ of the test:
 INFO: sendsWelcomeMail() failed. See its emails in GreenMail Test Viewer: http://127.0.0.1:3080/#test=...
 ```
 
-Open it to see the result, the error and the emails of the test in the run in which it failed, also
+Open it to see the result, the error and the emails of the test in the run in which it failed, even
 after the tests ran again. If the viewer runs elsewhere, set `greenmail.testviewer.viewer-url` (see
 [Configuration](#configuration)). Gradle shows the link on the console only with the setting in
 [Extension logs](#extension-logs).
@@ -241,7 +241,7 @@ after the tests ran again. If the viewer runs elsewhere, set `greenmail.testview
 ## Registering a GreenMail instance that is not in a field
 
 If the GreenMail instance is held somewhere else, for example by a helper class, register it with
-`GreenMailTestViewerExtension.watch`. A registered instance is used by every test class that has
+`GreenMailTestViewerExtension.watch`. Its emails are then recorded in every test class that has
 the extension.
 
 ```java
@@ -335,7 +335,7 @@ emails exactly as the tests sent them.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--dir <directory>` | the current directory | Where to look for records. Directories with records are found by their marker file, up to 8 levels deep. A directory with records can also be given directly. Can be given more than once. |
+| `--dir <directory>` | the current directory | Where to look for records. Directories with records are found up to 8 levels deep. A directory with records can also be given directly. Can be given more than once. |
 | `--host <address>` | `127.0.0.1` | The address to listen on. The viewer has no authentication, so anyone who can reach this address can read the emails. |
 | `--port <port>` | `3080` | The port to listen on. `0` picks a free port. |
 | `--allowed-host <name>` | | Also answer requests for this host name, given without a port (`myhost`, not `myhost:3080`). Can be given more than once. |
@@ -357,7 +357,7 @@ greenmailTestViewer {
 | `host` | `--args=--host=<address>` | `127.0.0.1` |
 | `port` | `--port` | `3080` |
 | `allowedHosts` | `--args=--allowed-host=<name>` | |
-| `open` | `--no-open`, `--open` (Gradle 8.2 or later) | `true` |
+| `open` | `--no-open`, or `--open` with Gradle 8.2 or later | `true` |
 | `viewerVersion` | | the version of the plugin |
 
 Relative paths in `directories` are resolved against the project directory. On the command line, the
@@ -391,7 +391,7 @@ with `-Dexec.args`, such as `mvn exec:java "-Dexec.args=--open --port 9000"`.
 
 ## Not supported
 
-- STARTTLS, IMAP and POP3
+- STARTTLS
 - Running as an always-on SMTP server (use Mailpit for that)
 - Sending, marking as read, or deleting emails in the viewer
 - Authentication (anyone who can reach the viewer can read the emails)

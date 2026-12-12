@@ -230,12 +230,24 @@ greenmail.testviewer.keep-runs=5
 
 ### 拡張のログ
 
-拡張は、メッセージをテストの標準エラーに出します。見つけた GreenMail、警告、失敗したテストのメールを開くリンクです。Maven と IDE では、テストの出力と一緒に表示されます。Gradle は、テストのレポート（`build/reports/tests/test/`）には残しますが、コンソールには出しません。コンソールや CI のログで見るには、テストのあるモジュールの `build.gradle` に次を足します：
+拡張は、メッセージをテストの標準エラーに出します。見つけた GreenMail、警告、失敗したテストのメールを開くリンクです。Maven と IDE では、テストの出力と一緒に表示されます。Gradle は、テストのレポート（`build/reports/tests/test/`）には残しますが、コンソールには出しません。コンソールや CI のログで見るには、テストのあるモジュールのビルドスクリプトに次を足します。
+
+`build.gradle`：
 
 ```groovy
 tasks.named('test') {
   testLogging {
     events 'failed', 'standard_error'
+  }
+}
+```
+
+`build.gradle.kts`：
+
+```kotlin
+tasks.named<Test>("test") {
+  testLogging {
+    events("failed", "standard_error")
   }
 }
 ```

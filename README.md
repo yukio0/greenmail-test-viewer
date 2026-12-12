@@ -281,12 +281,24 @@ The extension writes its messages to the tests' standard error: the GreenMail in
 its warnings, and the link to the emails of each failed test. Maven and IDEs show them with the
 output of the tests. Gradle keeps them in the test report (`build/reports/tests/test/`), but does
 not show them on the console. To see them there, and in the log of a CI build, add this to the
-`build.gradle` of the modules with tests:
+build script of the modules with tests.
+
+`build.gradle`:
 
 ```groovy
 tasks.named('test') {
   testLogging {
     events 'failed', 'standard_error'
+  }
+}
+```
+
+`build.gradle.kts`:
+
+```kotlin
+tasks.named<Test>("test") {
+  testLogging {
+    events("failed", "standard_error")
   }
 }
 ```

@@ -655,6 +655,31 @@ class RecordStoreTest {
   }
 
   @Test
+  void leavesAFolderAloneAgainOnceItsSkippedFileWasRead() throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Fixed", "2026-11-01T10:00:01.000Z");
+    Path messages = run.directory().resolve("messages");
+    Path json = messages.resolve("000001.json");
+    String content = Files.readString(json);
+    Files.writeString(json, "{ not json");
+    Files.setLastModifiedTime(json, anHourAgo());
+    FileTime old = anHourAgo();
+    Files.setLastModifiedTime(messages, old);
+    store.refresh(true);
+    Files.writeString(json, content);
+    Files.setLastModifiedTime(messages, old);
+    store.refresh(false);
+    assertThat(subjects()).containsExactly("Fixed");
+
+    // Found only if the folder is listed again.
+    run.testMail(SIGNUP, "sendsWelcome", "Second", "2026-11-01T10:00:02.000Z");
+    Files.setLastModifiedTime(messages, old);
+    store.refresh(false);
+
+    assertThat(subjects()).containsExactly("Fixed");
+  }
+
+  @Test
   void keepsWhatWasReadWhileRunJsonCannotBeRead() throws IOException {
     RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
     run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");

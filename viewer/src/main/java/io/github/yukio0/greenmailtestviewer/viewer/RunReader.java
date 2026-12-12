@@ -282,6 +282,9 @@ final class RunReader {
         continue;
       }
       readAgain.remove(number);
+      // A file skipped before and usable now, so that its folder is left alone again while it does
+      // not change.
+      skipped.remove(file.getValue());
       records.put(number, record);
       changed = true;
     }

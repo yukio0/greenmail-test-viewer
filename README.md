@@ -25,6 +25,8 @@ report for emails.
   the same way ([Emails sent in CI](#emails-sent-in-ci)).
 - **The latest result of every test.** Run one test class from the IDE, and the viewer still shows
   the other tests from their last run.
+- **Shows what changed since an earlier run.** The **Diff** tab compares an email with the one that
+  the same test sent in another run.
 - **Never fails your tests.** If something goes wrong while recording, such as a file that cannot
   be written, the extension logs a warning and the tests run as usual.
 
@@ -219,6 +221,8 @@ that changed, with the changed words marked. Attachments are compared by their e
 SHA-256 of their content, so an attachment whose content alone changed shows too. Headers that
 differ in every email, such as `Date`, `Message-ID` and `Received`, are left out unless you clear
 **Ignore headers that change every time**. Only the kept runs (`keep-runs`) can be compared.
+
+![The Diff tab of an email: the lines of its summary and text that changed since the earlier run, with the changed words marked](.github/readme/viewer-diff.png)
 
 | Label | Meaning |
 | --- | --- |

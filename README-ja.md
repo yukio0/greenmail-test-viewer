@@ -23,7 +23,7 @@ JUnit のテストが [GreenMail](https://greenmail-mail-test.github.io/greenmai
 | GreenMail | 2.1.x（2.1.0 以上） |
 | プロトコル | GreenMail が SMTP か SMTPS で受け取ったメール |
 | JUnit | 5.6 以上 |
-| Gradle | 8.0 以上（ビューアを起動する Gradle のプラグイン） |
+| Gradle | 8.0 以上（Gradle のプラグインでビューアを起動するとき） |
 | Maven | 3.6.3 以上（exec-maven-plugin でビューアを起動するとき） |
 
 ## 使い始める
@@ -83,7 +83,7 @@ class SignupMailTest {
 }
 ```
 
-テストクラスが自分で起動する `GreenMail` や、Spring のテストでフィールドに受け取る GreenMail の Bean でも同じです。拡張は、テストクラスのフィールドから GreenMail を見つけます。見つからなければ警告を出します（[拡張のログ](#拡張のログ)を参照）。共通の親クラスに `@GreenMailTestViewer` を付けると、すべての子クラスに効きます。
+テストクラスが自分で起動する `GreenMail` や、Spring のテストでフィールドに受け取る GreenMail の Bean でも同じです。テストクラスに GreenMail が見つからなければ、拡張は警告を出します（[拡張のログ](#拡張のログ)を参照）。共通の親クラスに `@GreenMailTestViewer` を付けると、すべての子クラスに効きます。
 
 ### 3. テストを実行する
 
@@ -299,7 +299,7 @@ java -jar greenmail-test-viewer.jar --open --dir ci-emails
 | `--open` | | 起動したら、このマシンの既定のブラウザでビューアを開きます。 |
 | `--block-remote-css-and-fonts` | | HTML のプレビューで、ほかのサーバのスタイルシートとフォントを読み込みません。ほかのサーバの画像は表示します。 |
 
-Gradle のプラグインでは、ビルドスクリプトの `greenmailTestViewer` のブロックで設定します：
+Gradle のプラグインでは、`build.gradle` か `build.gradle.kts` の `greenmailTestViewer` のブロックで設定します：
 
 ```groovy
 greenmailTestViewer {
@@ -337,7 +337,7 @@ exec-maven-plugin では、オプションを `<arguments>` に書くか、コ�
 - STARTTLS
 - ずっと動かしておく SMTP サーバとしての使い方（Mailpit を使ってください）
 - ビューアでのメールの送信、既読にすること、削除
-- 認証（ビューアにアクセスできる人は、誰でもメールを読めます）
+- 認証
 - JUnit 4、TestNG
 
 ## ライセンス

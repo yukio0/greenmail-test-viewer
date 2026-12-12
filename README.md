@@ -101,9 +101,9 @@ class SignupMailTest {
 ```
 
 The same goes for a `GreenMail` that the test class starts itself, or a GreenMail bean injected
-into a field of a Spring test. The extension finds GreenMail instances in the fields of the test
-class, and warns if it finds none (see [Extension logs](#extension-logs)).
-`@GreenMailTestViewer` on a common superclass applies to all its subclasses.
+into a field of a Spring test. The extension warns if it finds no GreenMail in the test class (see
+[Extension logs](#extension-logs)). `@GreenMailTestViewer` on a common superclass applies to all
+its subclasses.
 
 ### 3. Run the tests
 
@@ -354,7 +354,8 @@ emails exactly as the tests sent them.
 | `--open` | | Open the viewer in the default browser of this machine once it runs. |
 | `--block-remote-css-and-fonts` | | Keep the HTML preview from loading style sheets and fonts from other servers. Images on other servers are still shown. |
 
-With the Gradle plugin, set the options in the `greenmailTestViewer` block of the build script:
+With the Gradle plugin, set the options in the `greenmailTestViewer` block of `build.gradle` or
+`build.gradle.kts`:
 
 ```groovy
 greenmailTestViewer {
@@ -406,7 +407,7 @@ with `-Dexec.args`, such as `mvn exec:java "-Dexec.args=--open --port 9000"`.
 - STARTTLS
 - Running as an always-on SMTP server (use Mailpit for that)
 - Sending, marking as read, or deleting emails in the viewer
-- Authentication (anyone who can reach the viewer can read the emails)
+- Authentication
 - JUnit 4 and TestNG
 
 ## License

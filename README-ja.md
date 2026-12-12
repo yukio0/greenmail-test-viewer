@@ -91,7 +91,7 @@ class SignupMailTest {
 
 ### 4. ビューアを開く
 
-プロジェクトのルートのフォルダでビューアを起動します。起動したフォルダから下にある全モジュールの記録を見つけ、<http://127.0.0.1:3080/> に表示します。新しい記録を絶えず探し、テストが終わってから 1 秒ほどでそのメールを表示するので、開いたままテストを実行できます。ビューアの起動中に初めて記録を書いたモジュールは、表示されるまで最大 30 秒かかります。
+プロジェクトのルートのフォルダでビューアを起動します。起動したフォルダから下にある全モジュールの記録を見つけ、<http://127.0.0.1:3080/> に表示します。新しい記録を絶えず探し、テストが終わってから 1 秒ほどでそのメールを表示するので、開いたままテストを実行できます。
 
 #### Gradle の場合
 
@@ -154,7 +154,7 @@ exec-maven-plugin で起動します。ルートのプロジェクトの `pom.xm
 mvn exec:java
 ```
 
-`mvn exec:java` は、ブラウザでビューアを開き、Ctrl+C で止めるまで動き続けます。ビューアは Maven が Maven Central から取ってきます。プラグインの依存なので、テストのクラスパスには入りません。マルチモジュールのプロジェクトでは、全モジュールの記録が見つかるように、ルートのフォルダで実行します。
+`mvn exec:java` は、ブラウザでビューアを開き、Ctrl+C で止めるまで動き続けます。
 
 #### ビルドツールを使わない場合
 
@@ -172,7 +172,7 @@ java -jar greenmail-test-viewer.jar --open
 
 テストごとのいちばん新しい結果の代わりに 1 つの実行を見るときは、上部の **Run** でその実行を選びます。
 
-前の実行からメールの何が変わったかを見るときは、メールの **Diff** タブを開きます。同じテストが前の実行で送ったメール、または **Compare with** で選んだ実行で送ったメールと比べます。テストがその実行で何通か送ったときは、件名と宛先が同じメールが選ばれ、ほかのメールを選ぶ **Message** が出ます。件名と宛先、テキスト、HTML のソース、添付ファイル、ヘッダのそれぞれについて、変わった行を出し、行の中の変わった語に印を付けます。添付ファイルは正確なバイト数と中身の SHA-256 で比べるので、中身だけが変わったときも分かります。`Date`・`Message-ID`・`Received` のように毎回変わるヘッダは、**Ignore headers that change every time** を外さないかぎり比べません。比べられるのは、残している実行（`keep-runs`）だけです。
+前の実行からメールの何が変わったかを見るときは、メールの **Diff** タブを開きます。同じテストが前の実行で送ったメール、または **Compare with** で選んだ実行で送ったメールと比べます。`Date`・`Message-ID`・`Received` のように毎回変わるヘッダは、**Ignore headers that change every time** を外さないかぎり比べません。比べられるのは、残している実行（`keep-runs`）だけです。
 
 ![メールの Diff タブ。前の実行から変わった件名・宛先とテキストの行が出て、変わった語に印が付いている](.github/readme/viewer-diff.png)
 
@@ -184,7 +184,7 @@ java -jar greenmail-test-viewer.jar --open
 | クラスの `Setup aborted`・`Teardown aborted` | `@BeforeAll` か `@AfterAll` の前提（`Assumptions.assumeTrue` など）が成り立ちませんでした。失敗には数えません。`Setup aborted` のとき、そのテストは `Aborted` になります。 |
 | `(Outside tests)` | クラスの実行中に、どのテストにも属さずに受け取ったメールです。`@BeforeAll`・`@AfterAll` やテストの合間に送ったものなどです。 |
 | `(Outside test classes)` | テストクラスが始まる前に受け取ったメールです。前のクラスと共有している GreenMail に届いたものなどです。 |
-| `(Ambiguous)` | 複数のテストが同時に同じ GreenMail を使っていたときに受け取ったメールです。候補のテストを一緒に表示します。ほかのクラスのテストの実行中に、`@AfterAll` などテストの外で受け取ったメールは、候補にそのクラスも `(Outside tests)` として表示します。 |
+| `(Ambiguous)` | 複数のテストが同時に同じ GreenMail を使っていたときに受け取ったメールです。候補のテストを一緒に表示します。 |
 
 テストが失敗すると、拡張は、そのテストをビューアで開くリンクを、テストの出力の失敗のそばにログで出します：
 
@@ -192,11 +192,11 @@ java -jar greenmail-test-viewer.jar --open
 INFO: sendsWelcomeMail() failed. See its emails in GreenMail Test Viewer: http://127.0.0.1:3080/#test=...
 ```
 
-開くと、そのテストが失敗した実行での結果、エラー、メールが見られます。テストをもう一度実行した後でも同じです。その実行がもう残っていなければ、そのテストの最新の結果を開きます。ビューアを別の場所で動かしているときは、`greenmail.testviewer.viewer-url` を設定します（[設定](#設定)を参照）。Gradle では、[拡張のログ](#拡張のログ)の設定をしたときだけ、リンクがコンソールに出ます。
+開くと、そのテストが失敗した実行での結果、エラー、メールが見られます。テストをもう一度実行した後でも同じです。ビューアを別の場所で動かしているときは、`greenmail.testviewer.viewer-url` を設定します（[設定](#設定)を参照）。Gradle では、[拡張のログ](#拡張のログ)の設定をしたときだけ、リンクがコンソールに出ます。
 
 ## フィールドにない GreenMail を登録する
 
-ヘルパークラスが持っているなど、GreenMail がほかの場所にある場合は、`GreenMailTestViewerExtension.watch` で登録します。登録した GreenMail は、ガベージコレクションで回収されるまで、拡張を使うすべてのテストクラスで使われます。登録しても、ガベージコレクションの妨げにはなりません。
+ヘルパークラスが持っているなど、GreenMail がほかの場所にある場合は、`GreenMailTestViewerExtension.watch` で登録します。登録した GreenMail は、拡張を使うすべてのテストクラスで使われます。
 
 ```java
 @GreenMailTestViewer
@@ -210,16 +210,6 @@ class OrderMailTest {
   }
 }
 ```
-
-## すべてのテストクラスで有効にする
-
-クラスごとにアノテーションを付ける代わりに、JUnit にすべてのテストクラスで拡張を登録させることもできます。`src/test/resources/junit-platform.properties` に次を足します：
-
-```properties
-junit.jupiter.extensions.autodetection.enabled=true
-```
-
-GreenMail のないクラスでは、拡張は何もしません。ただし、この設定は、テストのクラスパスにあるほかのライブラリが自動で登録させている拡張も有効にします。どのテストが記録されるかがコードを見てわかるので、クラスにアノテーションを付ける方法をおすすめします。
 
 ## 設定
 
@@ -237,10 +227,6 @@ greenmail.testviewer.keep-runs=5
 ```
 
 テストの JVM のシステムプロパティで渡すこともできます。
-
-### 古い実行
-
-テストが表示されるのは、残している実行（`keep-runs`）にそのテストがあるあいだだけです。同じ一部のテストだけを何度も流すと、ほかのテストの結果は古い実行と一緒に消えます。`./gradlew clean` や `mvn clean` で、`build/` や `target/` の中の記録は消えます。ビューアは何も消しません。
 
 ### 拡張のログ
 
@@ -272,7 +258,7 @@ GitHub Actions では、テストのあとにアップロードします：
           retention-days: 7
 ```
 
-Maven では、パスは `**/target/greenmail-test-viewer/` です。ほかの CI でも同じで、記録のフォルダを成果物として残します。
+Maven では、パスは `**/target/greenmail-test-viewer/` です。
 
 実行のページ（下の **Artifacts**）からダウンロードし、`ci-emails` などのフォルダに展開します。そのフォルダを渡して、ビューアを起動します。渡したフォルダだけを読むので、手元で流した実行の記録は混ざりません。
 
@@ -290,27 +276,16 @@ java -jar greenmail-test-viewer.jar --open --dir ci-emails
 
 成果物は、リポジトリを読める人なら誰でもダウンロードできます。記録には、テストが送ったメールがそのまま入っています。
 
-Gradle のビルドキャッシュを使っていると、結果をキャッシュから戻したテストのタスク（`FROM-CACHE`）は、テストを実行しないので、メールを記録しません。CI のような新しい作業場所には、メールが何も残りません。メールを記録するテストのタスクは、キャッシュから戻さないようにします：
-
-```groovy
-tasks.named('test') {
-  outputs.doNotCacheIf('GreenMail Test Viewer records emails while the tests run') { true }
-}
-```
-
-1 回のビルドだけなら、`./gradlew test --rerun` で実行し直すこともできます。
-
 ## ビューアのオプション
 
 | オプション | 既定値 | 意味 |
 | --- | --- | --- |
-| `--dir <directory>` | カレントフォルダ | 記録を探す場所。記録のあるフォルダは、目印のファイルで 8 階層の深さまで探します。記録のあるフォルダそのものを指定することもできます。記録のあるフォルダの中のリンクやジャンクションはたどらないので、ビューアが読んで返すのはそのフォルダの中のファイルだけです。複数指定できます。 |
+| `--dir <directory>` | カレントフォルダ | 記録を探す場所。記録のあるフォルダは、目印のファイルで 8 階層の深さまで探します。記録のあるフォルダそのものを指定することもできます。複数指定できます。 |
 | `--host <address>` | `127.0.0.1` | 待ち受けるアドレス。ビューアには認証がないので、このアドレスにアクセスできる人は誰でもメールを読めます。 |
 | `--port <port>` | `3080` | 待ち受けるポート。`0` にすると空いているポートを使います。 |
 | `--allowed-host <name>` | | このホスト名への要求にも応えます。ポートは付けずに書きます（`myhost:3080` ではなく `myhost`）。複数指定できます。 |
-| `--open` | | 起動したら、このマシンの既定のブラウザでビューアを開きます。コンテナの中などブラウザを開けないときは、開く URL をログに出します。 |
-| `--block-remote-css-and-fonts` | | HTML のプレビューで、ほかのサーバのスタイルシートとフォントを読み込みません。Mailpit の同じ名前のオプションと同じです。ほかのサーバの画像は表示します。 |
-| `--help` | | オプションの一覧を表示します。 |
+| `--open` | | 起動したら、このマシンの既定のブラウザでビューアを開きます。 |
+| `--block-remote-css-and-fonts` | | HTML のプレビューで、ほかのサーバのスタイルシートとフォントを読み込みません。ほかのサーバの画像は表示します。 |
 
 Gradle のプラグインでは、ビルドスクリプトの `greenmailTestViewer` のブロックで設定します：
 
@@ -320,8 +295,6 @@ greenmailTestViewer {
   open = false
 }
 ```
-
-`build.gradle.kts` でも、Gradle 8.2 以降なら同じブロックで書けます。Gradle 8.0・8.1 では、`port.set(9000)`・`open.set(false)` と書きます。
 
 | 設定 | コマンドラインでの指定 | 既定値 |
 | --- | --- | --- |
@@ -341,12 +314,10 @@ greenmailTestViewer {
 
 exec-maven-plugin では、オプションを `<arguments>` に書くか、コマンドラインの `-Dexec.args` で置き換えます（例：`mvn exec:java "-Dexec.args=--open --port 9000"`）。
 
-`java -jar` では、ビューアのオプションを jar の後ろに付けます（例：`java -jar greenmail-test-viewer.jar --port 9000`）。この場合、ブラウザは `--open` を付けたときだけ開きます。
-
 ## 制限
 
 - **1 つの GreenMail を共有して、並列に実行するテスト。** どのテストがメールを送ったかを拡張が区別できないので、そのメールは候補のテストと一緒に `(Ambiguous)` と表示します。GreenMail を共有するテストは、順番に実行してください。自分の GreenMail を自分のポートで動かすテストは、並列に実行してもかまいません。たとえば、static でない `GreenMailExtension` のフィールドで、`ServerSetupTest.SMTP.dynamicPort()` を使います。
-- **非同期で送るメール。** テストメソッドが終わったあとに届いたメールは、テストごとに GreenMail を止める場合（`GreenMailExtension` の既定）は失われます。GreenMail を共有している場合は、あとのテストのものか `(Outside tests)` として記録されます。`@GreenMailTestViewer(asyncWaitMillis = 500)` で待ってください。拡張は、指定した時間をいつも最後まで待ちます。`@TestFactory` のメソッドでは、各動的テストのあとにも待ち、メソッドのあとにもう一度待ちます。
+- **非同期で送るメール。** テストメソッドが終わったあとに届いたメールは、テストごとに GreenMail を止める場合（`GreenMailExtension` の既定）は失われます。GreenMail を共有している場合は、あとのテストのものか `(Outside tests)` として記録されます。`@GreenMailTestViewer(asyncWaitMillis = 500)` で待ってください。
 - **この拡張より前に登録した拡張**（`@GreenMailTestViewer` より前の `@ExtendWith` のもの）。その拡張の `afterAll` での失敗は記録されません。その拡張の `InvocationInterceptor` が動的テストの結果を変えると、ビューアは JUnit と違う結果を表示します。その拡張の `@ExtendWith` より前に `@GreenMailTestViewer` を書いてください。
 
 ## 対応していないもの

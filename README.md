@@ -115,8 +115,7 @@ Run the tests as usual. The records are written to `build/greenmail-test-viewer/
 Start the viewer in the root directory of your project. It finds the records of all modules below
 the directory where it starts, and shows them at <http://127.0.0.1:3080/>. It checks for new records
 continually and shows the emails of a test about a second after the test ends, so you can keep it
-open while you run tests. A module that writes records for the first time while the viewer runs can
-take up to 30 seconds to appear.
+open while you run tests.
 
 #### With Gradle
 
@@ -185,10 +184,7 @@ the viewer as its dependency, at the same version as the extension:
 mvn exec:java
 ```
 
-`mvn exec:java` opens the viewer in your browser, and runs until you stop it with Ctrl+C. Maven
-fetches the viewer from Maven Central. As a dependency of the plugin, it does not enter your test
-classpath. In a multi-module project, run it in the root directory, so that it finds the records of
-all modules.
+`mvn exec:java` opens the viewer in your browser, and runs until you stop it with Ctrl+C.
 
 #### Without a build tool
 
@@ -214,13 +210,9 @@ To see a single run rather than the latest result of each test, choose it in **R
 
 To see what changed in an email since an earlier run, open its **Diff** tab. It compares the email
 with the one that the same test sent in the earlier run, or in a run that you choose in
-**Compare with**. When the test sent several emails in that run, the one with the same subject and
-recipients is chosen, and **Message** appears to choose another. Each part of the email (the
-subject and addresses, the text, the HTML source, the attachments and the headers) shows the lines
-that changed, with the changed words marked. Attachments are compared by their exact size and the
-SHA-256 of their content, so an attachment whose content alone changed shows too. Headers that
-differ in every email, such as `Date`, `Message-ID` and `Received`, are left out unless you clear
-**Ignore headers that change every time**. Only the kept runs (`keep-runs`) can be compared.
+**Compare with**. Headers that differ in every email, such as `Date`, `Message-ID` and `Received`,
+are left out unless you clear **Ignore headers that change every time**. Only the kept runs
+(`keep-runs`) can be compared.
 
 ![The Diff tab of an email: the lines of its summary and text that changed since the earlier run, with the changed words marked](.github/readme/viewer-diff.png)
 
@@ -232,7 +224,7 @@ differ in every email, such as `Date`, `Message-ID` and `Received`, are left out
 | `Setup aborted` or `Teardown aborted` on a class | An assumption in `@BeforeAll` or `@AfterAll` did not hold (for example `Assumptions.assumeTrue`). It is not counted as a failure. After `Setup aborted`, its tests are shown as `Aborted`. |
 | `(Outside tests)` | Emails received while the class ran but outside any test, for example in `@BeforeAll`, `@AfterAll`, or between tests. |
 | `(Outside test classes)` | Emails received before a test class started, for example by a GreenMail instance shared with an earlier class. |
-| `(Ambiguous)` | Emails received while several tests used the same GreenMail instance at the same time. The possible tests are listed. An email received outside tests, for example in `@AfterAll`, while a test of another class ran also lists the class, as `(Outside tests)`. |
+| `(Ambiguous)` | Emails received while several tests used the same GreenMail instance at the same time. The possible tests are listed. |
 
 When a test fails, the extension logs a link to it in the viewer, next to the failure in the output
 of the test:
@@ -242,8 +234,7 @@ INFO: sendsWelcomeMail() failed. See its emails in GreenMail Test Viewer: http:/
 ```
 
 Open it to see the result, the error and the emails of the test in the run in which it failed, also
-after the tests ran again. Once that run is no longer kept, the link opens the latest result of the
-test. If the viewer runs elsewhere, set `greenmail.testviewer.viewer-url` (see
+after the tests ran again. If the viewer runs elsewhere, set `greenmail.testviewer.viewer-url` (see
 [Configuration](#configuration)). Gradle shows the link on the console only with the setting in
 [Extension logs](#extension-logs).
 
@@ -251,7 +242,7 @@ test. If the viewer runs elsewhere, set `greenmail.testviewer.viewer-url` (see
 
 If the GreenMail instance is held somewhere else, for example by a helper class, register it with
 `GreenMailTestViewerExtension.watch`. A registered instance is used by every test class that has
-the extension, until it is garbage collected. Registering it does not prevent garbage collection.
+the extension.
 
 ```java
 @GreenMailTestViewer
@@ -265,19 +256,6 @@ class OrderMailTest {
   }
 }
 ```
-
-## Enabling the extension for every test class
-
-Instead of annotating each class, you can let JUnit register the extension for every test class.
-Add this to `src/test/resources/junit-platform.properties`:
-
-```properties
-junit.jupiter.extensions.autodetection.enabled=true
-```
-
-The extension does nothing in classes without GreenMail. This setting also turns on the extensions
-that other libraries on the test classpath register for automatic detection. Annotating the classes
-is recommended, because the code then shows which tests are recorded.
 
 ## Configuration
 
@@ -296,13 +274,6 @@ greenmail.testviewer.keep-runs=5
 ```
 
 They can also be passed as system properties of the test JVM.
-
-### Old runs
-
-A test is shown only as long as one of the kept runs (`keep-runs`) has it. If you run the same few
-tests over and over, the results of the other tests disappear with the old runs.
-`./gradlew clean` or `mvn clean` deletes the records in `build/` or `target/`. The viewer never
-deletes anything.
 
 ### Extension logs
 
@@ -339,8 +310,7 @@ With GitHub Actions, upload them after the tests:
           retention-days: 7
 ```
 
-With Maven, the path is `**/target/greenmail-test-viewer/`. Other CI services work the same way:
-keep the records directory as an artifact.
+With Maven, the path is `**/target/greenmail-test-viewer/`.
 
 Download the artifact from the run's page (under **Artifacts** at the bottom) and unzip it into a
 directory, such as `ci-emails`. Then start the viewer on that directory. It reads only the
@@ -361,29 +331,16 @@ java -jar greenmail-test-viewer.jar --open --dir ci-emails
 Anyone who can read the repository can download its artifacts, and the records contain the
 emails exactly as the tests sent them.
 
-With the Gradle build cache, a test task whose results come from the cache (`FROM-CACHE`) does
-not run its tests, so it records no emails, and a fresh workspace, as in CI, ends up with none.
-Keep the test tasks that record emails out of the cache:
-
-```groovy
-tasks.named('test') {
-  outputs.doNotCacheIf('GreenMail Test Viewer records emails while the tests run') { true }
-}
-```
-
-Or rerun them for a single build with `./gradlew test --rerun`.
-
 ## Viewer options
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--dir <directory>` | the current directory | Where to look for records. Directories with records are found by their marker file, up to 8 levels deep. A directory with records can also be given directly. Links and junctions inside a directory with records are not followed, so the viewer reads and serves only the files in it. Can be given more than once. |
+| `--dir <directory>` | the current directory | Where to look for records. Directories with records are found by their marker file, up to 8 levels deep. A directory with records can also be given directly. Can be given more than once. |
 | `--host <address>` | `127.0.0.1` | The address to listen on. The viewer has no authentication, so anyone who can reach this address can read the emails. |
 | `--port <port>` | `3080` | The port to listen on. `0` picks a free port. |
 | `--allowed-host <name>` | | Also answer requests for this host name, given without a port (`myhost`, not `myhost:3080`). Can be given more than once. |
-| `--open` | | Open the viewer in the default browser of this machine once it runs. Where no browser can be opened, such as in a container, the viewer logs the address to open instead. |
-| `--block-remote-css-and-fonts` | | Keep the HTML preview from loading style sheets and fonts from other servers, like the option of the same name in Mailpit. Images on other servers are still shown. |
-| `--help` | | Show the options. |
+| `--open` | | Open the viewer in the default browser of this machine once it runs. |
+| `--block-remote-css-and-fonts` | | Keep the HTML preview from loading style sheets and fonts from other servers. Images on other servers are still shown. |
 
 With the Gradle plugin, set the options in the `greenmailTestViewer` block of the build script:
 
@@ -393,9 +350,6 @@ greenmailTestViewer {
   open = false
 }
 ```
-
-The block is the same in `build.gradle.kts` with Gradle 8.2 or later. With Gradle 8.0 and 8.1,
-write `port.set(9000)` and `open.set(false)` there.
 
 | Setting | On the command line | Default |
 | --- | --- | --- |
@@ -419,10 +373,6 @@ script, and `--args` passes any other option to the viewer, such as `--host` or
 With exec-maven-plugin, set the options in `<arguments>`, or replace them on the command line
 with `-Dexec.args`, such as `mvn exec:java "-Dexec.args=--open --port 9000"`.
 
-With `java -jar`, put the options of the viewer after the jar, such as
-`java -jar greenmail-test-viewer.jar --port 9000`. In that case, the browser opens only with
-`--open`.
-
 ## Limitations
 
 - **Tests that run in parallel and share one GreenMail instance.** The extension cannot tell which
@@ -433,9 +383,7 @@ With `java -jar`, put the options of the viewer after the jar, such as
 - **Emails sent asynchronously.** An email that arrives after the test method has ended is lost
   when GreenMail is stopped after each test (the default of `GreenMailExtension`), or is recorded
   for a later test or as `(Outside tests)` when GreenMail is shared. Wait for it with
-  `@GreenMailTestViewer(asyncWaitMillis = 500)`. The extension always waits for the full configured
-  duration. For a `@TestFactory` method, it waits after each dynamic test and again after the
-  factory method itself.
+  `@GreenMailTestViewer(asyncWaitMillis = 500)`.
 - **Extensions registered before this one**, with an `@ExtendWith` before `@GreenMailTestViewer`.
   Failures in their `afterAll` are not recorded, and if their `InvocationInterceptor` changes the
   result of a dynamic test, the viewer shows a different result from JUnit. Put

@@ -261,8 +261,9 @@ final class ApiHandler implements HttpHandler {
 
   /**
    * The version of a mail file, which changes when the file is replaced, so that the UI reads the
-   * mail again only then. The scans do not look at the files of the mails that they read, so a mail
-   * whose file changed since is read again at the next scan, for the list and the search.
+   * mail again only then. A mail whose file changed since it was read is read again at the next
+   * scans, for the list and the search, as the scans look at the files only once after each change
+   * of their folder, which a file changed in place does not change.
    */
   private String fileVersion(MailRecord mail) {
     String version = OutputFiles.version(mail.eml());

@@ -120,8 +120,9 @@ final class RecordStore implements AutoCloseable {
   }
 
   /**
-   * Has the next scan read a mail again, such as when its file was replaced. The scans do not look
-   * at the files of the mails that they read, so that finished runs cost almost nothing.
+   * Has the next scans read a mail again, such as when its file changed. The scans look at the
+   * files of the mails that they read only once after each change of their folder, so that finished
+   * runs cost almost nothing. A file changed in place does not change its folder.
    */
   void readAgain(MailRecord mail) {
     mailsToReadAgain.add(mail);

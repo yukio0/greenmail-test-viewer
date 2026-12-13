@@ -97,7 +97,7 @@ public final class ViewerMain {
           Level.INFO,
           "No records found yet. Run tests with @GreenMailTestViewer; new records are found within"
               + " {0} seconds.",
-          RecordStore.DISCOVERY_INTERVAL.getSeconds());
+          store.discoveryInterval().getSeconds());
     }
     if (options.staticDirectory() != null) {
       LOGGER.log(

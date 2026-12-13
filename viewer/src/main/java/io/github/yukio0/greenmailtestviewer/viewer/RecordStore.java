@@ -34,21 +34,29 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Keeps the records of all output directories up to date by looking for output directories every
- * few tens of seconds and for changed files twice a second, rather than with a WatchService, which
- * does not work on all file systems. Requests read an immutable {@link Snapshot}.
+ * Keeps the records of all output directories up to date by looking for changed files twice a
+ * second and for new output directories every few seconds, rather than with a WatchService, which
+ * does not work on all file systems. The search for output directories runs on a thread of its own,
+ * so that a long one does not hold up the scans. Requests read an immutable {@link Snapshot}.
  */
 final class RecordStore implements AutoCloseable {
 
   // A scan reads only the modification times of the run.json and the folders of each run, and then
   // the files that changed, so it can run often and new emails appear soon after a test sends them.
   static final Duration SCAN_INTERVAL = Duration.ofMillis(500);
-  static final Duration DISCOVERY_INTERVAL = Duration.ofSeconds(30);
+
+  // A search walks the directories below the --dir directories, which takes long in a large
+  // project. The next one waits DISCOVERY_WAIT_FACTOR times as long as the last one took, so that
+  // the searches take little of the time, but within these bounds.
+  static final Duration MIN_DISCOVERY_INTERVAL = Duration.ofSeconds(5);
+  static final Duration MAX_DISCOVERY_INTERVAL = Duration.ofSeconds(30);
+  private static final int DISCOVERY_WAIT_FACTOR = 20;
 
   private static final int READ_AHEAD_THREADS = 8;
 
@@ -94,7 +102,9 @@ final class RecordStore implements AutoCloseable {
   private volatile Snapshot snapshot = new Snapshot(0, List.of());
   private List<String> discoveryProblems = List.of();
   private volatile List<String> problems = List.of();
-  private volatile ScheduledExecutorService scheduler;
+  private volatile Duration lastSearch = Duration.ZERO;
+  private volatile ScheduledExecutorService scanner;
+  private volatile ScheduledExecutorService searcher;
   private volatile boolean closed;
 
   RecordStore(List<Path> roots) {
@@ -128,11 +138,41 @@ final class RecordStore implements AutoCloseable {
     mailsToReadAgain.add(mail);
   }
 
+  /**
+   * How long new output directories may take to be found, after the last search.
+   *
+   * @return the wait for the next search
+   */
+  Duration discoveryInterval() {
+    return discoveryInterval(lastSearch);
+  }
+
+  static Duration discoveryInterval(Duration searchTime) {
+    Duration wait = searchTime.multipliedBy(DISCOVERY_WAIT_FACTOR);
+    if (wait.compareTo(MIN_DISCOVERY_INTERVAL) < 0) {
+      return MIN_DISCOVERY_INTERVAL;
+    }
+    return wait.compareTo(MAX_DISCOVERY_INTERVAL) > 0 ? MAX_DISCOVERY_INTERVAL : wait;
+  }
+
   synchronized boolean refresh(boolean discover) {
+    return refreshWith(discover ? search() : null);
+  }
+
+  /** Looks for output directories, and then reads them. Only the reading holds the lock. */
+  void searchAndRefresh() {
+    if (closed) {
+      return;
+    }
+    refreshUnlessClosed(search());
+  }
+
+  // Reads the output directories that the search found, unless discovery is null.
+  private synchronized boolean refreshWith(Discovery discovery) {
     boolean changed = unpublished;
     unpublished = true;
-    if (discover) {
-      changed |= discoverSources();
+    if (discovery != null) {
+      changed |= discoverSources(discovery);
     }
     changed |= readWrittenAgain();
     for (Iterator<MailRecord> it = mailsToReadAgain.iterator(); it.hasNext(); ) {
@@ -172,19 +212,31 @@ final class RecordStore implements AutoCloseable {
     return changed;
   }
 
-  private boolean discoverSources() {
-    boolean changed = false;
-    List<String> newProblems = new ArrayList<>();
-    Map<Path, SourceFinder.Found> found = new LinkedHashMap<>();
-    for (SourceFinder.Found source :
+  /**
+   * Walks the directories for output directories, without the lock, so that the scans go on
+   * meanwhile. What it found may have changed since, so it is checked again when it is read.
+   */
+  private Discovery search() {
+    long start = System.nanoTime();
+    List<String> problems = new ArrayList<>();
+    List<SourceFinder.Found> found =
         finder.find(
             roots,
             (directory, outputDirectory) ->
-                newProblems.add(
+                problems.add(
                     outputDirectory
                         ? warnings.warnOnce(
                             "denied-below:" + directory, OUTPUT_DIRECTORY_NOT_LISTED, directory)
-                        : warnings.warnOnce("denied:" + directory, SEARCH_DENIED, directory)))) {
+                        : warnings.warnOnce("denied:" + directory, SEARCH_DENIED, directory)));
+    lastSearch = Duration.ofNanos(System.nanoTime() - start);
+    return new Discovery(found, problems);
+  }
+
+  private boolean discoverSources(Discovery discovery) {
+    boolean changed = false;
+    List<String> newProblems = new ArrayList<>(discovery.problems);
+    Map<Path, SourceFinder.Found> found = new LinkedHashMap<>();
+    for (SourceFinder.Found source : discovery.found) {
       found.put(source.directory(), source);
     }
     Set<Path> unsupported = new HashSet<>();
@@ -362,40 +414,58 @@ final class RecordStore implements AutoCloseable {
   }
 
   synchronized void start() {
-    runScan(() -> refreshUnlessClosed(true));
+    runScan(this::searchAndRefresh);
     if (closed) {
       return;
     }
+    ScheduledExecutorService scans = singleThreadScheduler("greenmail-test-viewer-scanner");
+    ScheduledExecutorService searches = singleThreadScheduler("greenmail-test-viewer-searcher");
+    scanner = scans;
+    searcher = searches;
     long scanMillis = SCAN_INTERVAL.toMillis();
-    long scansPerDiscovery = DISCOVERY_INTERVAL.toMillis() / scanMillis;
-    ScheduledExecutorService started =
-        Executors.newSingleThreadScheduledExecutor(task -> {
-          Thread thread = new Thread(task, "greenmail-test-viewer-scanner");
-          thread.setDaemon(true);
-          return thread;
-        });
-    scheduler = started;
-    long[] scans = {0};
-    started.scheduleWithFixedDelay(
-        () -> {
-          scans[0]++;
-          boolean discover = scans[0] % scansPerDiscovery == 0;
-          runScan(() -> refreshUnlessClosed(discover));
-        },
+    scans.scheduleWithFixedDelay(
+        () -> runScan(() -> refreshUnlessClosed(null)),
         scanMillis,
         scanMillis,
         TimeUnit.MILLISECONDS);
+    scheduleSearch(searches);
     if (closed) {
-      started.shutdownNow();
+      scans.shutdownNow();
+      searches.shutdownNow();
     }
   }
 
-  private void refreshUnlessClosed(boolean discover) {
+  // Each search is scheduled once the last one ended, as the wait depends on how long it took.
+  private void scheduleSearch(ScheduledExecutorService searches) {
+    try {
+      searches.schedule(
+          () -> {
+            runScan(this::searchAndRefresh);
+            if (!closed) {
+              scheduleSearch(searches);
+            }
+          },
+          discoveryInterval().toMillis(),
+          TimeUnit.MILLISECONDS);
+    } catch (RejectedExecutionException e) {
+      // Closed meanwhile.
+    }
+  }
+
+  private static ScheduledExecutorService singleThreadScheduler(String threadName) {
+    return Executors.newSingleThreadScheduledExecutor(task -> {
+      Thread thread = new Thread(task, threadName);
+      thread.setDaemon(true);
+      return thread;
+    });
+  }
+
+  private void refreshUnlessClosed(Discovery discovery) {
     if (closed) {
       return;
     }
     try {
-      refresh(discover);
+      refreshWith(discovery);
     } catch (RuntimeException e) {
       if (!closed) {
         throw e;
@@ -419,14 +489,26 @@ final class RecordStore implements AutoCloseable {
   @Override
   public void close() {
     closed = true;
-    ScheduledExecutorService running = scheduler;
-    if (running != null) {
-      running.shutdownNow();
+    for (ScheduledExecutorService running : Arrays.asList(scanner, searcher)) {
+      if (running != null) {
+        running.shutdownNow();
+      }
     }
     for (Runnable notStarted : readAhead.shutdownNow()) {
       if (notStarted instanceof Future) {
         ((Future<?>) notStarted).cancel(false);
       }
+    }
+  }
+
+  // The output directories that a search found, and the problems that it ran into.
+  private static final class Discovery {
+    private final List<SourceFinder.Found> found;
+    private final List<String> problems;
+
+    Discovery(List<SourceFinder.Found> found, List<String> problems) {
+      this.found = found;
+      this.problems = problems;
     }
   }
 

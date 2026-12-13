@@ -1404,6 +1404,82 @@ class RecordStoreTest {
   }
 
   @Test
+  void scansWhileASearchForOutputDirectoriesRuns() throws Exception {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    AtomicBoolean holdUp = new AtomicBoolean();
+    CountDownLatch searching = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    SourceFinder finder =
+        new SourceFinder() {
+          @Override
+          List<Found> find(List<Path> roots, Denied denied) {
+            if (holdUp.get()) {
+              searching.countDown();
+              try {
+                release.await();
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+            }
+            return super.find(roots, denied);
+          }
+        };
+    RecordStore searchingStore = new RecordStore(List.of(project), finder);
+    searchingStore.refresh(true);
+    holdUp.set(true);
+    RecordFiles.create(project.resolve("lib/build/greenmail-test-viewer"))
+        .run("run1", "2026-11-01T10:00:00.000Z")
+        .testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+    Thread search = new Thread(searchingStore::searchAndRefresh);
+    search.start();
+    try {
+      assertThat(searching.await(10, TimeUnit.SECONDS)).isTrue();
+      run.testMail(SIGNUP, "sendsWelcome", "Second", "2026-11-01T10:00:03.000Z");
+
+      assertThat(
+              CompletableFuture.supplyAsync(() -> searchingStore.refresh(false))
+                  .get(10, TimeUnit.SECONDS))
+          .isTrue();
+      assertThat(subjectsOf(searchingStore)).containsExactly("Welcome", "Second");
+    } finally {
+      release.countDown();
+      search.join();
+      searchingStore.close();
+    }
+    assertThat(subjectsOf(searchingStore)).containsExactlyInAnyOrder("Welcome", "Second", "Report");
+  }
+
+  @Test
+  void findsANewOutputDirectoryWithinSecondsOnceStarted() throws Exception {
+    store.start();
+    try {
+      RecordFiles.create(project.resolve("lib/build/greenmail-test-viewer"))
+          .run("run1", "2026-11-01T10:00:00.000Z")
+          .testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+
+      long deadline =
+          System.nanoTime() + RecordStore.MIN_DISCOVERY_INTERVAL.plusSeconds(10).toNanos();
+      while (subjects().isEmpty() && System.nanoTime() < deadline) {
+        Thread.sleep(100);
+      }
+      assertThat(subjects()).containsExactly("Report");
+    } finally {
+      store.close();
+    }
+  }
+
+  @Test
+  void waitsLongerForTheNextSearchAfterALongOne() {
+    assertThat(RecordStore.discoveryInterval(Duration.ofMillis(80)))
+        .isEqualTo(Duration.ofSeconds(5));
+    assertThat(RecordStore.discoveryInterval(Duration.ofSeconds(1)))
+        .isEqualTo(Duration.ofSeconds(20));
+    assertThat(RecordStore.discoveryInterval(Duration.ofSeconds(10)))
+        .isEqualTo(Duration.ofSeconds(30));
+  }
+
+  @Test
   void givesMailsIdsThatCanBeUsedInUrls() {
     output
         .run("20261101T100000Z-123-0a1b2c3d", "2026-11-01T10:00:00.000Z")

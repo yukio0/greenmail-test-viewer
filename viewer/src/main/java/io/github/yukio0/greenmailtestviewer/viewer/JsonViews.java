@@ -577,23 +577,23 @@ class JsonViews {
 
   private static void putTest(Map<String, Object> json, MailRecord mail) {
     json.put("phase", mail.phase());
-    json.put("testClass", mail.test().testClass());
-    json.put("classDisplayName", mail.test().classDisplayName());
-    json.put("testMethod", mail.test().testMethod());
-    json.put("displayName", mail.test().displayName());
-    json.put("uniqueId", mail.test().uniqueId());
+    putTestRef(json, mail.test());
     List<Object> candidates = new ArrayList<>();
     for (TestRef candidate : mail.candidates()) {
       Map<String, Object> test = new LinkedHashMap<>();
-      test.put("testClass", candidate.testClass());
-      test.put("classDisplayName", candidate.classDisplayName());
-      test.put("testMethod", candidate.testMethod());
-      test.put("displayName", candidate.displayName());
-      test.put("uniqueId", candidate.uniqueId());
+      putTestRef(test, candidate);
       test.put("phase", candidate.phase());
       candidates.add(test);
     }
     json.put("candidates", candidates);
+  }
+
+  private static void putTestRef(Map<String, Object> json, TestRef test) {
+    json.put("testClass", test.testClass());
+    json.put("classDisplayName", test.classDisplayName());
+    json.put("testMethod", test.testMethod());
+    json.put("displayName", test.displayName());
+    json.put("uniqueId", test.uniqueId());
   }
 
   private static List<Object> headers(MimeMessage message) {

@@ -295,11 +295,7 @@ final class RunReader {
   private TestRecord testRecord(String number, Path file, JsonNode json) {
     return new TestRecord(
         text(json, "kind"),
-        text(json, "testClass"),
-        text(json, "classDisplayName"),
-        text(json, "testMethod"),
-        text(json, "displayName"),
-        text(json, "uniqueId"),
+        testRef(json),
         timestamp(json, "finishedAt"),
         text(json, "result"),
         text(json, "stage"),
@@ -501,24 +497,23 @@ final class RunReader {
   }
 
   private static TestRef testRef(JsonNode json) {
-    return new TestRef(
-        text(json, "testClass"),
-        text(json, "classDisplayName"),
-        text(json, "testMethod"),
-        text(json, "displayName"),
-        text(json, "uniqueId"));
+    return testRef(json, null);
   }
 
   // Candidates recorded before version 0.2.0 have no phase. They were all tests.
   private static TestRef candidateRef(JsonNode json) {
     String phase = text(json, "phase");
+    return testRef(json, phase == null ? MailRecord.PHASE_TEST : phase);
+  }
+
+  private static TestRef testRef(JsonNode json, String phase) {
     return new TestRef(
         text(json, "testClass"),
         text(json, "classDisplayName"),
         text(json, "testMethod"),
         text(json, "displayName"),
         text(json, "uniqueId"),
-        phase == null ? MailRecord.PHASE_TEST : phase);
+        phase);
   }
 
   /**

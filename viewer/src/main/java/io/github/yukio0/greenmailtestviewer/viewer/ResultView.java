@@ -83,14 +83,7 @@ final class ResultView {
     for (Run run : source.runs()) {
       for (TestRecord record : run.tests()) {
         if (record.isMethod() && record.uniqueId() != null) {
-          knownTests.put(
-              record.uniqueId(),
-              new TestRef(
-                  record.testClass(),
-                  record.classDisplayName(),
-                  record.testMethod(),
-                  record.displayName(),
-                  record.uniqueId()));
+          knownTests.put(record.uniqueId(), record.test());
         }
       }
       for (MailRecord mail : run.mails()) {
@@ -232,13 +225,7 @@ final class ResultView {
       List<MailRecord> mails = new ArrayList<>(index.testMails.getOrDefault(uniqueId, List.of()));
       TestRef ref;
       if (method != null) {
-        ref =
-            new TestRef(
-                method.testClass(),
-                method.classDisplayName(),
-                method.testMethod(),
-                method.displayName(),
-                method.uniqueId());
+        ref = method.test();
       } else if (!mails.isEmpty()) {
         ref = mails.get(0).test();
       } else {

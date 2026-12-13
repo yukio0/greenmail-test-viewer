@@ -149,11 +149,7 @@ final class Records {
 
   static final class TestRecord {
     private final String kind;
-    private final String testClass;
-    private final String classDisplayName;
-    private final String testMethod;
-    private final String displayName;
-    private final String uniqueId;
+    private final TestRef test;
     private final Timestamp finishedAt;
     private final String result;
     private final String stage;
@@ -161,21 +157,13 @@ final class Records {
 
     TestRecord(
         String kind,
-        String testClass,
-        String classDisplayName,
-        String testMethod,
-        String displayName,
-        String uniqueId,
+        TestRef test,
         Timestamp finishedAt,
         String result,
         String stage,
         String error) {
       this.kind = kind;
-      this.testClass = testClass;
-      this.classDisplayName = classDisplayName;
-      this.testMethod = testMethod;
-      this.displayName = displayName;
-      this.uniqueId = uniqueId;
+      this.test = test;
       this.finishedAt = finishedAt;
       this.result = result;
       this.stage = stage;
@@ -190,24 +178,29 @@ final class Records {
       return "class".equals(kind);
     }
 
+    /** The test or class, without a phase. */
+    TestRef test() {
+      return test;
+    }
+
     String testClass() {
-      return testClass;
+      return test.testClass();
     }
 
     String classDisplayName() {
-      return classDisplayName;
+      return test.classDisplayName();
     }
 
     String testMethod() {
-      return testMethod;
+      return test.testMethod();
     }
 
     String displayName() {
-      return displayName;
+      return test.displayName();
     }
 
     String uniqueId() {
-      return uniqueId;
+      return test.uniqueId();
     }
 
     Timestamp finishedAt() {

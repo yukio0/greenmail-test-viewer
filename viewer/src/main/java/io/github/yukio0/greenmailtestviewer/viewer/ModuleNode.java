@@ -41,6 +41,15 @@ final class ModuleNode {
     return new ArrayList<>(ambiguousMails.keySet());
   }
 
+  /** The mails of all classes, the mails sent outside test classes and the ambiguous ones. */
+  int mailCount() {
+    int count = outsideClassMails.size() + ambiguousMails.size();
+    for (ClassNode node : classes) {
+      count += node.mailCount();
+    }
+    return count;
+  }
+
   int failureCount() {
     int count = 0;
     for (ClassNode node : classes) {

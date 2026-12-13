@@ -5,7 +5,6 @@ import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.MailPart;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.ParsedAttachment;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.PartTree;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
-import io.github.yukio0.greenmailtestviewer.viewer.Records.MailSummary;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.TestRecord;
@@ -25,7 +24,6 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -34,11 +32,7 @@ import java.util.Map;
  */
 class JsonViews {
 
-  static final int PREVIEW_LENGTH = 160;
-
   static final int MAX_PROBLEMS = 50;
-
-  static final int PREVIEW_CONTEXT = 40;
 
   static final int MAX_EMBEDDED_IMAGE_BYTES = 2 * 1024 * 1024;
 
@@ -130,74 +124,6 @@ class JsonViews {
     return json;
   }
 
-  static String previewBody(MailSummary summary, List<String> terms) {
-    String body = summary.bodyText();
-    String html = summary.otherHtmlText();
-    if (html != null
-        && !terms.isEmpty()
-        && (body == null || firstMatch(body, terms) < 0)
-        && firstMatch(html, terms) >= 0) {
-      return html;
-    }
-    return body;
-  }
-
-  static String preview(String body, List<String> terms) {
-    if (body == null) {
-      return null;
-    }
-    int match = firstMatch(body, terms);
-    int start = 0;
-    if (match >= 0 && match + longest(terms) > PREVIEW_LENGTH) {
-      start = match - PREVIEW_CONTEXT;
-    }
-    start = Math.max(0, start);
-    if (start > 0 && Character.isLowSurrogate(body.charAt(start))) {
-      start++;
-    }
-    int end = Math.min(body.length(), start + PREVIEW_LENGTH);
-    if (end < body.length() && Character.isHighSurrogate(body.charAt(end - 1))) {
-      end--;
-    }
-    return (start > 0 ? "\u2026" : "") + body.substring(start, end);
-  }
-
-  private static int firstMatch(String text, List<String> terms) {
-    String lowerCase = text.toLowerCase(Locale.ROOT);
-    int first = -1;
-    for (String term : terms) {
-      int found = lowerCase.indexOf(term);
-      if (found >= 0 && (first < 0 || found < first)) {
-        first = found;
-      }
-    }
-    if (first < 0 || lowerCase.length() == text.length()) {
-      return first;
-    }
-    return indexInOriginal(text, first);
-  }
-
-  private static int indexInOriginal(String text, int lowerCaseIndex) {
-    int lowerCaseEnd = 0;
-    for (int i = 0; i < text.length(); ) {
-      int codePoint = text.codePointAt(i);
-      lowerCaseEnd += new String(Character.toChars(codePoint)).toLowerCase(Locale.ROOT).length();
-      if (lowerCaseIndex < lowerCaseEnd) {
-        return i;
-      }
-      i += Character.charCount(codePoint);
-    }
-    return text.length();
-  }
-
-  private static int longest(List<String> terms) {
-    int longest = 0;
-    for (String term : terms) {
-      longest = Math.max(longest, term.length());
-    }
-    return longest;
-  }
-
   static Map<String, Object> counterparts(Snapshot snapshot, Counterparts counterparts) {
     MailRecord mail = counterparts.mail();
     boolean test = MailRecord.PHASE_TEST.equals(mail.phase());
@@ -284,13 +210,10 @@ class JsonViews {
     Map<String, Object> json = moduleRef(module.source());
     json.put("latestRun", runRef(module.source().latestRun()));
     List<Object> classes = new ArrayList<>();
-    int mailCount = module.outsideClassMails().size() + module.ambiguousMails().size();
     for (ClassNode classNode : module.classes()) {
-      Map<String, Object> classJson = classNode(classNode);
-      mailCount += (Integer) classJson.get("mailCount");
-      classes.add(classJson);
+      classes.add(classNode(classNode));
     }
-    json.put("mailCount", mailCount);
+    json.put("mailCount", module.mailCount());
     json.put("failureCount", module.failureCount());
     json.put("outsideClasses", Map.of("mailCount", module.outsideClassMails().size()));
     json.put("ambiguous", Map.of("mailCount", module.ambiguousMails().size()));
@@ -308,13 +231,11 @@ class JsonViews {
     json.put("fromEarlierRun", classNode.fromEarlierRun());
     json.put("setupFailure", classFailure(classNode.setupFailure()));
     json.put("teardownFailure", classFailure(classNode.teardownFailure()));
-    int mailCount = classNode.outsideTestMails().size();
     List<Object> tests = new ArrayList<>();
     for (TestNode test : classNode.tests()) {
-      mailCount += test.mails().size();
       tests.add(test(test));
     }
-    json.put("mailCount", mailCount);
+    json.put("mailCount", classNode.mailCount());
     json.put("failureCount", classNode.failureCount());
     json.put("outsideTests", Map.of("mailCount", classNode.outsideTestMails().size()));
     json.put("tests", tests);
@@ -358,7 +279,7 @@ class JsonViews {
     json.put("cc", mail.summary().cc());
     json.put("sentAt", mail.summary().sentAt());
     json.put("capturedAt", text(mail.capturedAt()));
-    json.put("preview", preview(previewBody(mail.summary(), terms), terms));
+    json.put("preview", MailPreview.of(mail.summary(), terms));
     json.put("attachmentCount", mail.summary().attachmentCount());
     json.put("testResult", shown.test() == null ? null : shown.test().result());
     json.put("deliveredTo", mail.deliveredTo());
@@ -389,20 +310,37 @@ class JsonViews {
     json.put("textBody", parsed.textBody());
     String html = parsed.htmlBody();
     String sanitized = html == null ? null : sanitizer.sanitize(html);
-    CidImageSourceRewriter.Result rendered = null;
-    if (html != null) {
-      Map<String, String> embedded = embeddedImages(parsed);
-      rendered =
-          cidRewriter.rewriteWithReport(
-              sanitized,
-              parsed.htmlBodyPath(),
-              parsed.attachments(),
-              attachment ->
-                  embedded.getOrDefault(
-                      attachment.id(), ApiPaths.inlineAttachment(mail.id(), attachment.id())));
-    }
+    CidImageSourceRewriter.Result rendered =
+        html == null ? null : withImages(mail.id(), parsed, sanitized);
     json.put("htmlBody", rendered == null ? null : rendered.html());
-    MailLinks.Found found = MailLinks.find(sanitized, parsed.textBody());
+    putLinks(json, MailLinks.find(sanitized, parsed.textBody()));
+    json.put("htmlSource", html);
+    json.put("cidImages", cidImages(rendered));
+
+    List<Object> attachments = new ArrayList<>();
+    for (ParsedAttachment attachment : parsed.attachmentContents()) {
+      attachments.add(attachment(mail.id(), attachment));
+    }
+    json.put("attachments", attachments);
+    json.put("source", sourceReader.readDisplaySource(message));
+    json.put("partTree", parsed.partTree() == null ? null : partTree(parsed.partTree()));
+    return json;
+  }
+
+  // The sanitized HTML body, with the images of its cid: URLs embedded or linked.
+  private CidImageSourceRewriter.Result withImages(
+      String mailId, ParsedMail parsed, String sanitized) {
+    Map<String, String> embedded = embeddedImages(parsed);
+    return cidRewriter.rewriteWithReport(
+        sanitized,
+        parsed.htmlBodyPath(),
+        parsed.attachments(),
+        attachment ->
+            embedded.getOrDefault(
+                attachment.id(), ApiPaths.inlineAttachment(mailId, attachment.id())));
+  }
+
+  private static void putLinks(Map<String, Object> json, MailLinks.Found found) {
     List<Object> links = new ArrayList<>();
     for (MailLinks.Link link : found.links()) {
       Map<String, Object> linkJson = new LinkedHashMap<>();
@@ -419,10 +357,13 @@ class JsonViews {
       textLinks.add(List.of(range[0], range[1]));
     }
     json.put("textLinks", textLinks);
-    json.put("htmlSource", html);
-    Map<String, Object> cidImages = new LinkedHashMap<>();
-    cidImages.put("resolvedCount", rendered == null ? 0 : rendered.resolvedCount());
-    cidImages.put("missingContentIds", rendered == null ? List.of() : rendered.missingContentIds());
+  }
+
+  // What became of the cid: images of the HTML body. Empty for a mail without an HTML body.
+  private static Map<String, Object> cidImages(CidImageSourceRewriter.Result rendered) {
+    Map<String, Object> json = new LinkedHashMap<>();
+    json.put("resolvedCount", rendered == null ? 0 : rendered.resolvedCount());
+    json.put("missingContentIds", rendered == null ? List.of() : rendered.missingContentIds());
     List<Object> notShown = new ArrayList<>();
     if (rendered != null) {
       for (CidImageSourceRewriter.NotShownImage image : rendered.notShownImages()) {
@@ -433,16 +374,7 @@ class JsonViews {
         notShown.add(imageJson);
       }
     }
-    cidImages.put("notShownImages", notShown);
-    json.put("cidImages", cidImages);
-
-    List<Object> attachments = new ArrayList<>();
-    for (ParsedAttachment attachment : parsed.attachmentContents()) {
-      attachments.add(attachment(mail.id(), attachment));
-    }
-    json.put("attachments", attachments);
-    json.put("source", sourceReader.readDisplaySource(message));
-    json.put("partTree", parsed.partTree() == null ? null : partTree(parsed.partTree()));
+    json.put("notShownImages", notShown);
     return json;
   }
 

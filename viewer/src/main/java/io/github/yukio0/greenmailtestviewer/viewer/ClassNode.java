@@ -60,6 +60,15 @@ final class ClassNode {
     return outsideTestMails;
   }
 
+  /** The mails of the tests of the class and the mails sent outside them. */
+  int mailCount() {
+    int count = outsideTestMails.size();
+    for (TestNode test : tests) {
+      count += test.mails().size();
+    }
+    return count;
+  }
+
   /**
    * The failed tests and a failed teardown. A failed setup counts only when no test of the class or
    * of its nested classes shows it. An aborted setup or teardown is not a failure.

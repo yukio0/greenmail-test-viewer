@@ -1,19 +1,12 @@
 package io.github.yukio0.greenmailtestviewer.viewer;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.yukio0.greenmailtestviewer.viewer.OutputFiles.LinkedFileException;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
-import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
-import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,7 +14,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -76,10 +68,6 @@ final class RecordStore implements AutoCloseable {
   private static final String OUTPUT_DIRECTORY_NOT_LISTED =
       "Cannot look for other output directories below {0}: permission denied.";
 
-  private static final String BROKEN_MARKER =
-      "Skipping {0}: its marker file {1} is broken ({2}). Delete the file; the extension will write"
-          + " it again the next time the tests run.";
-
   private final List<Path> roots;
   private final SourceFinder finder;
   private final ObjectMapper mapper =
@@ -88,8 +76,7 @@ final class RecordStore implements AutoCloseable {
   private final Warnings warnings = new Warnings();
   private final ExecutorService readAhead = readAheadPool();
   private final Map<Path, SourceReader> readers = new LinkedHashMap<>();
-  // The contents of the marker files when last checked, so that a changed one is checked again.
-  private final Map<Path, byte[]> markers = new HashMap<>();
+  private final MarkerFiles markers = new MarkerFiles(mapper, warnings);
   // Deleted output directories, such as by "gradle clean", are checked at every scan, so that the
   // results of "gradle clean test" appear within seconds.
   private final Set<Path> deleted = new LinkedHashSet<>();
@@ -246,19 +233,14 @@ final class RecordStore implements AutoCloseable {
       // An output directory that the search no longer finds but that still exists is kept, such as
       // when a parent directory cannot be listed.
       if (found.containsKey(directory) || finder.foundAgain(directory, roots) != null) {
-        if (markerChanged(directory)) {
-          if (isSupported(directory, newProblems)) {
-            rememberMarker(directory);
-          } else {
-            LOGGER.log(
-                Level.INFO,
-                "Stopped reading the records in {0}: its marker file changed.",
-                directory);
-            it.remove();
-            markers.remove(directory);
-            unsupported.add(directory);
-            changed = true;
-          }
+        if (!markers.isStillSupported(directory, newProblems)) {
+          LOGGER.log(
+              Level.INFO,
+              "Stopped reading the records in {0}: its marker file changed.",
+              directory);
+          it.remove();
+          unsupported.add(directory);
+          changed = true;
         }
         continue;
       }
@@ -269,7 +251,7 @@ final class RecordStore implements AutoCloseable {
     for (SourceFinder.Found source : found.values()) {
       if (readers.containsKey(source.directory())
           || unsupported.contains(source.directory())
-          || !isSupported(source.directory(), newProblems)) {
+          || !markers.isSupported(source.directory(), newProblems)) {
         continue;
       }
       read(source);
@@ -284,7 +266,7 @@ final class RecordStore implements AutoCloseable {
         Level.INFO,
         "Stopped reading the records in {0}: the output directory can no longer be found.",
         reader.directory());
-    markers.remove(reader.directory());
+    markers.forget(reader.directory());
     deleted.add(reader.directory());
   }
 
@@ -297,7 +279,7 @@ final class RecordStore implements AutoCloseable {
         continue;
       }
       SourceFinder.Found source = finder.foundAgain(directory, roots);
-      if (source != null && isSupported(directory, new ArrayList<>())) {
+      if (source != null && markers.isSupported(directory, new ArrayList<>())) {
         it.remove();
         read(source);
         changed = true;
@@ -306,79 +288,13 @@ final class RecordStore implements AutoCloseable {
     return changed;
   }
 
-  // Compared by content, because a change within one second may keep the same time and size.
-  private boolean markerChanged(Path directory) {
-    try {
-      return !Arrays.equals(markers.get(directory), readMarker(directory));
-    } catch (IOException e) {
-      return false;
-    }
-  }
-
-  private void rememberMarker(Path directory) {
-    try {
-      markers.put(directory, readMarker(directory));
-    } catch (IOException e) {
-      markers.remove(directory);
-    }
-  }
-
-  // Not through a link, as the parse error of another file would tell some of its content.
-  private static byte[] readMarker(Path directory) throws IOException {
-    return OutputFiles.read(directory, directory.resolve(SourceFinder.MARKER_FILE_NAME));
-  }
-
   private void read(SourceFinder.Found source) {
     LOGGER.log(Level.INFO, "Reading records in {0}", source.directory());
-    rememberMarker(source.directory());
+    markers.remember(source.directory());
     readers.put(
         source.directory(),
         new SourceReader(
             sourceId(source.directory()), source, mapper, mailReader, warnings, readAhead));
-  }
-
-  private boolean isSupported(Path directory, List<String> newProblems) {
-    Path marker = directory.resolve(SourceFinder.MARKER_FILE_NAME);
-    JsonNode json;
-    try {
-      json = mapper.readTree(readMarker(directory));
-    } catch (LinkedFileException e) {
-      newProblems.add(warnings.warnOnce("link:" + marker, OutputFiles.LINKED, marker));
-      return false;
-    } catch (AccessDeniedException e) {
-      newProblems.add(warnings.warnOnce("denied:" + marker, PERMISSION_DENIED, marker));
-      return false;
-    } catch (NoSuchFileException e) {
-      return false;
-    } catch (JsonProcessingException e) {
-      newProblems.add(
-          warnings.warnOnce(
-              "broken:" + marker, BROKEN_MARKER, directory, marker, e.getOriginalMessage()));
-      return false;
-    } catch (IOException e) {
-      newProblems.add(
-          warnings.warnOnce(
-              "unreadable:" + marker,
-              "Cannot read {0} ({1}). The viewer will retry on the next scan.",
-              marker,
-              e.toString()));
-      return false;
-    }
-    String broken =
-        json == null || json.isMissingNode()
-            ? "empty"
-            : !json.isObject() ? "not a JSON object" : RecordFileReader.brokenFormatVersion(json);
-    if (broken != null) {
-      newProblems.add(
-          warnings.warnOnce("broken:" + marker, BROKEN_MARKER, directory, marker, broken));
-      return false;
-    }
-    String unsupported = RecordFileReader.unsupportedFormat(json, directory);
-    if (unsupported != null) {
-      newProblems.add(warnings.warnOnce("format:" + directory, unsupported));
-      return false;
-    }
-    return true;
   }
 
   private static ExecutorService readAheadPool() {
@@ -513,60 +429,6 @@ final class RecordStore implements AutoCloseable {
     Discovery(List<SourceFinder.Found> found, List<String> problems) {
       this.found = found;
       this.problems = problems;
-    }
-  }
-
-  static final class Snapshot {
-    private final long revision;
-    private final List<Source> sources;
-    private final Map<String, Source> sourcesById = new HashMap<>();
-    private final Map<String, Run> runsById = new HashMap<>();
-    private final Map<String, Source> sourcesByRunId = new HashMap<>();
-    private final Map<String, MailRecord> mailsById = new HashMap<>();
-    private final Map<String, Run> runsByMailId = new HashMap<>();
-
-    Snapshot(long revision, List<Source> sources) {
-      this.revision = revision;
-      this.sources = List.copyOf(sources);
-      for (Source source : sources) {
-        sourcesById.put(source.id(), source);
-        for (Run run : source.runs()) {
-          runsById.put(run.id(), run);
-          sourcesByRunId.put(run.id(), source);
-          for (MailRecord mail : run.mails()) {
-            mailsById.put(mail.id(), mail);
-            runsByMailId.put(mail.id(), run);
-          }
-        }
-      }
-    }
-
-    long revision() {
-      return revision;
-    }
-
-    List<Source> sources() {
-      return sources;
-    }
-
-    Source source(String id) {
-      return sourcesById.get(id);
-    }
-
-    Run run(String id) {
-      return runsById.get(id);
-    }
-
-    Source sourceOfRun(String runId) {
-      return sourcesByRunId.get(runId);
-    }
-
-    MailRecord mail(String id) {
-      return mailsById.get(id);
-    }
-
-    Run runOfMail(String mailId) {
-      return runsByMailId.get(mailId);
     }
   }
 }

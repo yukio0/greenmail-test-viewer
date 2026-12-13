@@ -4,7 +4,6 @@ import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.AttachmentSummary;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.MailPart;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.ParsedAttachment;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.PartTree;
-import io.github.yukio0.greenmailtestviewer.viewer.RecordStore.Snapshot;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailSummary;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;

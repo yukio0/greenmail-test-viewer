@@ -631,7 +631,7 @@ class ResultViewTest {
     return ResultView.latest(snapshot().sources());
   }
 
-  private RecordStore.Snapshot snapshot() {
+  private Snapshot snapshot() {
     RecordStore store = new RecordStore(List.of(projectDirectory));
     store.refresh(true);
     return store.snapshot();

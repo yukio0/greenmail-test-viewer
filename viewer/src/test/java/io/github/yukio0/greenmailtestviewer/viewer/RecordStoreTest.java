@@ -1444,9 +1444,10 @@ class RecordStoreTest {
       assertThat(subjectsOf(searchingStore)).containsExactly("Welcome", "Second");
     } finally {
       release.countDown();
-      search.join();
+      search.join(TimeUnit.SECONDS.toMillis(10));
       searchingStore.close();
     }
+    assertThat(search.isAlive()).isFalse();
     assertThat(subjectsOf(searchingStore)).containsExactlyInAnyOrder("Welcome", "Second", "Report");
   }
 

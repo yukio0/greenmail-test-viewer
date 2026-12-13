@@ -8,8 +8,6 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -305,28 +303,13 @@ final class RecordStore implements AutoCloseable {
             30,
             TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(),
-            task -> {
-              Thread thread = new Thread(task, "greenmail-test-viewer-reader");
-              thread.setDaemon(true);
-              return thread;
-            });
+            DaemonThreads.named("greenmail-test-viewer-reader"));
     pool.allowCoreThreadTimeOut(true);
     return pool;
   }
 
   static String sourceId(Path directory) {
-    try {
-      byte[] hash =
-          MessageDigest.getInstance("SHA-256")
-              .digest(directory.toString().getBytes(StandardCharsets.UTF_8));
-      StringBuilder id = new StringBuilder("s");
-      for (int i = 0; i < 5; i++) {
-        id.append(String.format("%02x", hash[i]));
-      }
-      return id.toString();
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is not available", e);
-    }
+    return "s" + Sha256.hex(directory.toString().getBytes(StandardCharsets.UTF_8)).substring(0, 10);
   }
 
   synchronized void start() {
@@ -337,8 +320,12 @@ final class RecordStore implements AutoCloseable {
     if (closed) {
       return;
     }
-    ScheduledExecutorService scans = singleThreadScheduler("greenmail-test-viewer-scanner");
-    ScheduledExecutorService searches = singleThreadScheduler("greenmail-test-viewer-searcher");
+    ScheduledExecutorService scans =
+        Executors.newSingleThreadScheduledExecutor(
+            DaemonThreads.named("greenmail-test-viewer-scanner"));
+    ScheduledExecutorService searches =
+        Executors.newSingleThreadScheduledExecutor(
+            DaemonThreads.named("greenmail-test-viewer-searcher"));
     scanner = scans;
     searcher = searches;
     long scanMillis = SCAN_INTERVAL.toMillis();
@@ -368,14 +355,6 @@ final class RecordStore implements AutoCloseable {
     } finally {
       nextSearch = System.nanoTime() + discoveryInterval().toNanos();
     }
-  }
-
-  private static ScheduledExecutorService singleThreadScheduler(String threadName) {
-    return Executors.newSingleThreadScheduledExecutor(task -> {
-      Thread thread = new Thread(task, threadName);
-      thread.setDaemon(true);
-      return thread;
-    });
   }
 
   // Once the store is closed, what a scan or a search throws is dropped, as close() may stop what

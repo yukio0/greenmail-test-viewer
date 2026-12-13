@@ -52,31 +52,31 @@ final class MailListQuery {
   }
 
   static MailListQuery parse(Map<String, String> query) {
-    String group = blankToNull(query.get("group"));
+    String group = Http.parameter(query, "group");
     if (group != null && !GROUPS.contains(group)) {
       throw new IllegalArgumentException(
           "Unknown group: " + group + ". Use one of " + GROUPS + ".");
     }
-    String order = blankToNull(query.get("order"));
+    String order = Http.parameter(query, "order");
     if (order != null && !order.equals(ORDER_NEWEST) && !order.equals(ORDER_OLDEST)) {
       throw new IllegalArgumentException(
           "Unknown order: " + order + ". Use " + ORDER_NEWEST + " or " + ORDER_OLDEST + ".");
     }
-    String limitText = blankToNull(query.get("limit"));
+    String limitText = Http.parameter(query, "limit");
     Integer limit = positiveInteger(limitText);
     if (limitText != null && limit == null) {
       throw new IllegalArgumentException(
           "The limit must be a positive integer: " + query.get("limit"));
     }
     return new MailListQuery(
-        blankToNull(query.get("source")),
-        blankToNull(query.get("class")),
-        blankToNull(query.get("test")),
+        Http.parameter(query, "source"),
+        Http.parameter(query, "class"),
+        Http.parameter(query, "test"),
         group,
         searchTerms(query.get("q")),
         ORDER_NEWEST.equals(order),
         limit,
-        blankToNull(query.get("selected")));
+        Http.parameter(query, "selected"));
   }
 
   List<String> terms() {
@@ -145,10 +145,6 @@ final class MailListQuery {
     } catch (NumberFormatException e) {
       return null;
     }
-  }
-
-  private static String blankToNull(String value) {
-    return value == null || value.isBlank() ? null : value;
   }
 
   static final class Result {

@@ -45,7 +45,8 @@ final class RunReader {
 
   private final RecordFileReader files;
   private final MailReader mailReader;
-  private final String sourceId;
+  // The ID of the run, which the IDs of its mails start with.
+  private final String id;
   private final String name;
   private final Path directory;
   // The size changes too when the finish time is added, even where times are stored in whole
@@ -66,7 +67,7 @@ final class RunReader {
       RecordFileReader files, MailReader mailReader, String sourceId, String name, Path directory) {
     this.files = files;
     this.mailReader = mailReader;
-    this.sourceId = sourceId;
+    this.id = sourceId + "." + name;
     this.name = name;
     this.directory = directory;
   }
@@ -94,15 +95,21 @@ final class RunReader {
    * kept as it was read until then.
    */
   void readAgain(MailRecord mail) {
-    String prefix = sourceId + "." + name + ".";
-    if (!mail.id().startsWith(prefix)) {
-      return;
-    }
-    String number = mail.id().substring(prefix.length());
+    String number = mailNumber(mail.id());
     // Compared by identity: a mail that was read again since is not read once more.
-    if (mails.get(number) == mail) {
+    if (number != null && mails.get(number) == mail) {
       mailsToReadAgain.add(number);
     }
+  }
+
+  private String mailId(String number) {
+    return id + "." + number;
+  }
+
+  /** The number of a mail of this run, or {@code null} for a mail of another run. */
+  private String mailNumber(String mailId) {
+    String prefix = id + ".";
+    return mailId.startsWith(prefix) ? mailId.substring(prefix.length()) : null;
   }
 
   private boolean scanRun() {
@@ -350,7 +357,7 @@ final class RunReader {
       List<TestRef> candidates = new ArrayList<>();
       json.path("candidates").forEach(candidate -> candidates.add(candidateRef(candidate)));
       return new MailRecord(
-          sourceId + "." + name + "." + number,
+          mailId(number),
           eml,
           text(json, "phase"),
           testRef(json),
@@ -465,7 +472,7 @@ final class RunReader {
     if (run == null) {
       run =
           new Run(
-              sourceId + "." + name,
+              id,
               name,
               startedAt,
               timestamp(info, "finishedAt"),

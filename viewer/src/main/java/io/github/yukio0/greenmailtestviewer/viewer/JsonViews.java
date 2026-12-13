@@ -16,8 +16,6 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Enumeration;
@@ -438,7 +436,7 @@ class JsonViews {
     json.put("contentType", contentType);
     json.put("size", attachment.size());
     // So that the Diff tells apart contents of the same size.
-    json.put("sha256", parsed.bytes() == null ? null : sha256(parsed.bytes()));
+    json.put("sha256", parsed.bytes() == null ? null : Sha256.hex(parsed.bytes()));
     json.put("disposition", attachment.disposition());
     json.put("contentId", attachment.contentId());
     json.put("inlineImage", attachment.inlineImage());
@@ -470,20 +468,6 @@ class JsonViews {
             ? ApiPaths.attachmentText(mailId, attachment.id())
             : null);
     return json;
-  }
-
-  private static String sha256(byte[] bytes) {
-    byte[] hash;
-    try {
-      hash = MessageDigest.getInstance("SHA-256").digest(bytes);
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is not available", e);
-    }
-    StringBuilder hex = new StringBuilder(hash.length * 2);
-    for (byte b : hash) {
-      hex.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
-    }
-    return hex.toString();
   }
 
   private static Map<String, Object> partTree(PartTree tree) {

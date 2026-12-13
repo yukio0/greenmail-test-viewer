@@ -53,13 +53,7 @@ final class ViewerServer implements AutoCloseable {
             new StaticFileHandler(options.staticDirectory(), options.blockRemoteCssAndFonts()));
     screen.getFilters().add(hostCheck);
     ExecutorService executor =
-        Executors.newFixedThreadPool(
-            8,
-            task -> {
-              Thread thread = new Thread(task, "greenmail-test-viewer-http");
-              thread.setDaemon(true);
-              return thread;
-            });
+        Executors.newFixedThreadPool(8, DaemonThreads.named("greenmail-test-viewer-http"));
     server.setExecutor(executor);
     return new ViewerServer(server, executor);
   }

@@ -1411,20 +1411,16 @@ class RecordStoreTest {
     CountDownLatch searching = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
     SourceFinder finder =
-        new SourceFinder() {
-          @Override
-          List<Found> find(List<Path> roots, Denied denied) {
-            if (holdUp.get()) {
-              searching.countDown();
-              try {
-                release.await();
-              } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-              }
+        finderThatFirst(() -> {
+          if (holdUp.get()) {
+            searching.countDown();
+            try {
+              release.await();
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
             }
-            return super.find(roots, denied);
           }
-        };
+        });
     RecordStore searchingStore = new RecordStore(List.of(project), finder);
     searchingStore.refresh(true);
     holdUp.set(true);
@@ -1455,16 +1451,13 @@ class RecordStoreTest {
   void dropsWhatASearchThrowsOnceTheStoreIsClosed() {
     AtomicReference<RecordStore> toClose = new AtomicReference<>();
     SourceFinder failing =
-        new SourceFinder() {
-          @Override
-          List<Found> find(List<Path> roots, Denied denied) {
-            RecordStore closing = toClose.get();
-            if (closing != null) {
-              closing.close();
-            }
-            throw new IllegalStateException("thrown by the test");
+        finderThatFirst(() -> {
+          RecordStore closing = toClose.get();
+          if (closing != null) {
+            closing.close();
           }
-        };
+          throw new IllegalStateException("thrown by the test");
+        });
     RecordStore failingStore = new RecordStore(List.of(project), failing);
     try {
       assertThatThrownBy(failingStore::searchAndRefresh).isInstanceOf(IllegalStateException.class);
@@ -1499,16 +1492,12 @@ class RecordStoreTest {
   void keepsSearchingForOutputDirectoriesAfterASearchFails() throws Exception {
     AtomicInteger searches = new AtomicInteger();
     SourceFinder failingOnce =
-        new SourceFinder() {
-          @Override
-          List<Found> find(List<Path> roots, Denied denied) {
-            // The first search is the one of start(), and the second the first one scheduled.
-            if (searches.incrementAndGet() == 2) {
-              throw new OutOfMemoryError("thrown by the test");
-            }
-            return super.find(roots, denied);
+        finderThatFirst(() -> {
+          // The first search is the one of start(), and the second the first one scheduled.
+          if (searches.incrementAndGet() == 2) {
+            throw new OutOfMemoryError("thrown by the test");
           }
-        };
+        });
     RecordStore startedStore = new RecordStore(List.of(project), failingOnce);
     try {
       startedStore.start();
@@ -1529,19 +1518,15 @@ class RecordStoreTest {
   void waitsTheShortestTimeForTheFirstSearchAfterStartingAlsoWhenTheFirstOneWasSlow() {
     AtomicBoolean first = new AtomicBoolean(true);
     SourceFinder slowAtFirst =
-        new SourceFinder() {
-          @Override
-          List<Found> find(List<Path> roots, Denied denied) {
-            if (first.getAndSet(false)) {
-              try {
-                Thread.sleep(500);
-              } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-              }
+        finderThatFirst(() -> {
+          if (first.getAndSet(false)) {
+            try {
+              Thread.sleep(500);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
             }
-            return super.find(roots, denied);
           }
-        };
+        });
     RecordStore startedStore = new RecordStore(List.of(project), slowAtFirst);
     try {
       startedStore.start();
@@ -1665,5 +1650,16 @@ class RecordStoreTest {
         Files.delete(file);
       }
     }
+  }
+
+  /** A finder that runs an action before each search, which may hold up the search or throw. */
+  private static SourceFinder finderThatFirst(Runnable beforeEachSearch) {
+    return new SourceFinder() {
+      @Override
+      List<Found> find(List<Path> roots, Denied denied) {
+        beforeEachSearch.run();
+        return super.find(roots, denied);
+      }
+    };
   }
 }

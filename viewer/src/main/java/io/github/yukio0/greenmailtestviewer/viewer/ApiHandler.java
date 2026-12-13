@@ -7,6 +7,7 @@ import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.AttachmentSummary;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.ParsedAttachment;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
+import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.io.IOException;
@@ -120,7 +121,7 @@ final class ApiHandler implements HttpHandler {
 
   private void tree(HttpExchange exchange, Snapshot snapshot, Map<String, String> query)
       throws IOException {
-    ResultView view = view(exchange, snapshot, query.get("run"));
+    ResultView view = view(exchange, snapshot, Http.parameter(query, "run"));
     if (view == null) {
       return;
     }
@@ -136,7 +137,7 @@ final class ApiHandler implements HttpHandler {
       Http.sendError(exchange, 400, e.getMessage());
       return;
     }
-    ResultView view = view(exchange, snapshot, query.get("run"));
+    ResultView view = view(exchange, snapshot, Http.parameter(query, "run"));
     if (view == null) {
       return;
     }
@@ -153,9 +154,10 @@ final class ApiHandler implements HttpHandler {
             list.terms()));
   }
 
+  // The run is null for the latest result of each test.
   private ResultView view(HttpExchange exchange, Snapshot snapshot, String runId)
       throws IOException {
-    String run = blankToNull(runId) == null ? "" : runId;
+    String run = runId == null ? "" : runId;
     CachedView cached = cachedView;
     if (cached != null && cached.snapshot == snapshot && cached.run.equals(run)) {
       return cached.view;
@@ -215,18 +217,16 @@ final class ApiHandler implements HttpHandler {
       return;
     }
     Run run = snapshot.runOfMail(mail.id());
+    Source source = snapshot.sourceOfRun(run.id());
     if (path.size() == 2 && path.get(1).equals("record")) {
-      Map<String, Object> record = JsonViews.mailRecord(mail, snapshot.sourceOfRun(run.id()), run);
+      Map<String, Object> record = JsonViews.mailRecord(mail, source, run);
       record.put(FILE_VERSION, fileVersion(mail));
       Http.sendJson(exchange, 200, record);
       return;
     }
     if (path.size() == 2 && path.get(1).equals("counterparts")) {
       Http.sendJson(
-          exchange,
-          200,
-          JsonViews.counterparts(
-              snapshot, Counterparts.of(snapshot.sourceOfRun(run.id()), run, mail)));
+          exchange, 200, JsonViews.counterparts(snapshot, Counterparts.of(source, run, mail)));
       return;
     }
     // Before the file is read, so that a file replaced meanwhile is read again later.
@@ -235,7 +235,7 @@ final class ApiHandler implements HttpHandler {
     MimeMessage message;
     try {
       // Checked again, because the file may have become a link since the records were read.
-      eml = OutputFiles.read(snapshot.sourceOfRun(run.id()).directory(), mail.eml());
+      eml = OutputFiles.read(source.directory(), mail.eml());
       message = MailReader.parse(eml, mail.eml());
     } catch (NoSuchFileException e) {
       Http.sendError(exchange, 404, MESSAGE_GONE);
@@ -245,8 +245,7 @@ final class ApiHandler implements HttpHandler {
       return;
     }
     if (path.size() == 1) {
-      Map<String, Object> detail =
-          views.mailDetail(mail, message, snapshot.sourceOfRun(run.id()), run);
+      Map<String, Object> detail = views.mailDetail(mail, message, source, run);
       detail.put(FILE_VERSION, fileVersion);
       Http.sendJson(exchange, 200, detail);
     } else if (path.size() == 2 && path.get(1).equals("raw")) {
@@ -360,9 +359,5 @@ final class ApiHandler implements HttpHandler {
     }
     Charset charset = AttachmentPreviewSupport.previewCharset(summary.contentType());
     Http.sendJson(exchange, 200, JsonViews.textPreview(bytes, charset));
-  }
-
-  private static String blankToNull(String value) {
-    return value == null || value.isBlank() ? null : value;
   }
 }

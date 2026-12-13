@@ -1451,6 +1451,31 @@ class RecordStoreTest {
   }
 
   @Test
+  void dropsWhatASearchThrowsOnceTheStoreIsClosed() {
+    AtomicReference<RecordStore> toClose = new AtomicReference<>();
+    SourceFinder failing =
+        new SourceFinder() {
+          @Override
+          List<Found> find(List<Path> roots, Denied denied) {
+            RecordStore closing = toClose.get();
+            if (closing != null) {
+              closing.close();
+            }
+            throw new IllegalStateException("thrown by the test");
+          }
+        };
+    RecordStore failingStore = new RecordStore(List.of(project), failing);
+    try {
+      assertThatThrownBy(failingStore::searchAndRefresh).isInstanceOf(IllegalStateException.class);
+
+      toClose.set(failingStore);
+      assertThatCode(failingStore::searchAndRefresh).doesNotThrowAnyException();
+    } finally {
+      failingStore.close();
+    }
+  }
+
+  @Test
   void findsANewOutputDirectoryWithinSecondsOnceStarted() throws Exception {
     store.start();
     try {

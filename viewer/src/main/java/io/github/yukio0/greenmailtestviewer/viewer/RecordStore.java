@@ -162,10 +162,7 @@ final class RecordStore implements AutoCloseable {
 
   /** Looks for output directories, and then reads them. Only the reading holds the lock. */
   void searchAndRefresh() {
-    if (closed) {
-      return;
-    }
-    refreshUnlessClosed(search());
+    refreshUnlessClosed(true);
   }
 
   // Reads the output directories that the search found, unless discovery is null.
@@ -428,7 +425,7 @@ final class RecordStore implements AutoCloseable {
     searcher = searches;
     long scanMillis = SCAN_INTERVAL.toMillis();
     scans.scheduleWithFixedDelay(
-        () -> runScan(() -> refreshUnlessClosed(null)),
+        () -> runScan(() -> refreshUnlessClosed(false)),
         scanMillis,
         scanMillis,
         TimeUnit.MILLISECONDS);
@@ -463,12 +460,14 @@ final class RecordStore implements AutoCloseable {
     });
   }
 
-  private void refreshUnlessClosed(Discovery discovery) {
+  // Once the store is closed, what a scan or a search throws is dropped, as close() may stop what
+  // they use. The search runs within the try, but before refreshWith takes the lock.
+  private void refreshUnlessClosed(boolean discover) {
     if (closed) {
       return;
     }
     try {
-      refreshWith(discovery);
+      refreshWith(discover ? search() : null);
     } catch (RuntimeException e) {
       if (!closed) {
         throw e;

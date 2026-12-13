@@ -1470,6 +1470,34 @@ class RecordStoreTest {
   }
 
   @Test
+  void waitsTheShortestTimeForTheFirstSearchAfterStartingAlsoWhenTheFirstOneWasSlow() {
+    AtomicBoolean first = new AtomicBoolean(true);
+    SourceFinder slowAtFirst =
+        new SourceFinder() {
+          @Override
+          List<Found> find(List<Path> roots, Denied denied) {
+            if (first.getAndSet(false)) {
+              try {
+                Thread.sleep(500);
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+            }
+            return super.find(roots, denied);
+          }
+        };
+    RecordStore startedStore = new RecordStore(List.of(project), slowAtFirst);
+    try {
+      startedStore.start();
+
+      assertThat(first).isFalse();
+      assertThat(startedStore.discoveryInterval()).isEqualTo(RecordStore.MIN_DISCOVERY_INTERVAL);
+    } finally {
+      startedStore.close();
+    }
+  }
+
+  @Test
   void waitsLongerForTheNextSearchAfterALongOne() {
     assertThat(RecordStore.discoveryInterval(Duration.ofMillis(80)))
         .isEqualTo(Duration.ofSeconds(5));

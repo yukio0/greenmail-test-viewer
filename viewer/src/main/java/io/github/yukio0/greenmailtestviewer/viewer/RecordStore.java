@@ -415,6 +415,9 @@ final class RecordStore implements AutoCloseable {
 
   synchronized void start() {
     runScan(this::searchAndRefresh);
+    // Not counted: the first search reads the directories into the file cache of the system, so it
+    // takes longer than the next ones, and would make the wait for the next one too long.
+    lastSearch = Duration.ZERO;
     if (closed) {
       return;
     }

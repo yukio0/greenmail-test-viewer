@@ -457,6 +457,26 @@ class HtmlMailSanitizerTest {
   }
 
   @Test
+  void removesSvgAnimationsThatWouldChangeLinksAfterTheCheck() {
+    String sanitized =
+        sanitizer.sanitize(
+            "<svg><a href=\"https://example.com/\">"
+                + "<set attributeName=\"href\" to=\"javascript:alert(1)\"/>"
+                + "<animate attributeName=\" XLINK:Href \" values=\"#a;javascript:alert(2)\"/>"
+                + "<set attributeName=\"xl:href\" to=\"javascript:alert(3)\"/>"
+                + "<set attributeName=\"target\" to=\"_self\"/>"
+                + "<set attributeName=\"onclick\" to=\"alert(4)\"/>"
+                + "<animate attributeName=\"opacity\" from=\"0\" to=\"1\" dur=\"1s\"/>"
+                + "<text>Shop</text></a></svg>");
+
+    assertThat(sanitized)
+        .doesNotContainIgnoringCase("script:")
+        .doesNotContain("_self", "alert")
+        .containsIgnoringCase("<animate attributename=\"opacity\"")
+        .contains("<text>Shop</text>");
+  }
+
+  @Test
   void theAttributesOfTheBodyCannotEndIt() {
     String sanitized =
         sanitizer.sanitize(

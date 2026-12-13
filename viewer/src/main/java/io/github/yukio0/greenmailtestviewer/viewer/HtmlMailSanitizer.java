@@ -13,8 +13,8 @@ import org.jsoup.parser.Parser;
 /**
  * Makes the HTML body of a mail safe to show and keeps everything else, so that it looks as
  * written. Removes anything that runs code or navigates elsewhere: scripts, frames, plugins, form
- * controls, event handlers, script URLs, meta refresh, {@code base}, and {@code <link>} elements
- * other than style sheets on the web.
+ * controls, event handlers, script URLs, SVG animations of links, meta refresh, {@code base}, and
+ * {@code <link>} elements other than style sheets on the web.
  *
  * <p>This is the first of three guards: the preview runs in a sandboxed frame without scripts, and
  * the Content-Security-Policy of the page decides what the styles may load.
@@ -37,6 +37,10 @@ final class HtmlMailSanitizer {
 
   private static final Set<String> LOADING_ATTRIBUTES =
       Set.of("src", "srcset", "background", "poster", "lowsrc", "dynsrc", "data");
+
+  // Other attributes that are removed or set here, besides the event handlers.
+  private static final Set<String> CONTROLLED_ATTRIBUTES =
+      Set.of("ping", "referrerpolicy", "target", "rel");
 
   /**
    * The sanitized body with the styles of the head: a head with them and the body element with its
@@ -62,6 +66,13 @@ final class HtmlMailSanitizer {
     for (Element link : body.select("link")) {
       if (!isStyleSheetOnTheWeb(link)) {
         link.remove();
+      }
+    }
+    // An SVG animation, such as <set attributeName="href" to="javascript:...">, would change an
+    // attribute in the browser after it is checked here.
+    for (Element animation : body.select("[attributename]")) {
+      if (isControlledAttribute(animation.attr("attributename"))) {
+        animation.remove();
       }
     }
     for (Element element : body.getAllElements()) {
@@ -177,6 +188,21 @@ final class HtmlMailSanitizer {
         element.removeAttr(attribute.getKey());
       }
     }
+  }
+
+  // Also with any prefix, such as xlink:href, or another one that the browser may resolve.
+  private static boolean isControlledAttribute(String attributeName) {
+    String name = attributeName.strip().toLowerCase(Locale.ROOT);
+    String localName = name.substring(name.lastIndexOf(':') + 1);
+    for (String each : new String[] {name, localName}) {
+      if (each.startsWith("on")
+          || LINK_ATTRIBUTES.contains(each)
+          || LOADING_ATTRIBUTES.contains(each)
+          || CONTROLLED_ATTRIBUTES.contains(each)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static void keepLoadableCandidates(Element element, Attribute attribute) {

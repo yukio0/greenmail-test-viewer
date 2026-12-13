@@ -56,21 +56,18 @@ final class OldRuns {
   private static final Pattern RUN_DIRECTORY_NAME =
       Pattern.compile("[0-9]{8}(T[0-9]{6}Z|-[0-9]{6})-([0-9]+)(-[0-9a-f]{8})?");
 
+  // run.json, run.lock, and run.json while it is written.
   private static final Pattern RUN_FILE =
       Pattern.compile(
-          "run\\.json|"
-              + RunWriter.LOCK_FILE_NAME.replace(".", "\\.")
-              + "|\\.run\\.json\\..+\\.tmp");
+          String.format(
+              "%1$s|%2$s|\\.%1$s\\..+\\.tmp",
+              Pattern.quote(RunWriter.RUN_FILE_NAME), Pattern.quote(RunWriter.LOCK_FILE_NAME)));
 
   private static final Pattern TEST_FILE =
       Pattern.compile("[0-9]{6,}\\.json|\\.[0-9]{6,}\\.json\\..+\\.tmp");
 
   private static final Pattern MAIL_FILE =
       Pattern.compile("[0-9]{6,}\\.(eml|json)|\\.[0-9]{6,}\\.(eml|json)\\..+\\.tmp");
-
-  private static final String TESTS = "tests";
-
-  private static final String MESSAGES = "messages";
 
   private OldRuns() {}
 
@@ -139,12 +136,12 @@ final class OldRuns {
    * @return whether the run directory is gone
    */
   static boolean deleteRun(Path run) throws IOException {
-    deleteFiles(run.resolve(MESSAGES), MAIL_FILE, null);
-    deleteFiles(run.resolve(TESTS), TEST_FILE, null);
-    deleteIfEmpty(run.resolve(MESSAGES));
-    deleteIfEmpty(run.resolve(TESTS));
-    deleteFiles(run, RUN_FILE, "run.json");
-    Files.deleteIfExists(run.resolve("run.json"));
+    deleteFiles(run.resolve(RunWriter.MESSAGES_DIRECTORY_NAME), MAIL_FILE, null);
+    deleteFiles(run.resolve(RunWriter.TESTS_DIRECTORY_NAME), TEST_FILE, null);
+    deleteIfEmpty(run.resolve(RunWriter.MESSAGES_DIRECTORY_NAME));
+    deleteIfEmpty(run.resolve(RunWriter.TESTS_DIRECTORY_NAME));
+    deleteFiles(run, RUN_FILE, RunWriter.RUN_FILE_NAME);
+    Files.deleteIfExists(run.resolve(RunWriter.RUN_FILE_NAME));
     return deleteIfEmpty(run);
   }
 
@@ -190,7 +187,8 @@ final class OldRuns {
 
   static Instant startedAt(Path run) {
     try {
-      String runJson = Files.readString(run.resolve("run.json"), StandardCharsets.UTF_8);
+      String runJson =
+          Files.readString(run.resolve(RunWriter.RUN_FILE_NAME), StandardCharsets.UTF_8);
       Matcher matcher = STARTED_AT.matcher(runJson);
       if (matcher.find()) {
         return OffsetDateTime.parse(matcher.group(1)).toInstant();
@@ -265,7 +263,7 @@ final class OldRuns {
     if (!name.matches()) {
       return false;
     }
-    Path runJson = directory.resolve("run.json");
+    Path runJson = directory.resolve(RunWriter.RUN_FILE_NAME);
     if (Files.exists(runJson, LinkOption.NOFOLLOW_LINKS)) {
       return isRunJson(runJson, name.group(2));
     }
@@ -302,7 +300,8 @@ final class OldRuns {
     try (Stream<Path> children = Files.list(directory)) {
       return children.allMatch(child -> {
         String name = child.getFileName().toString();
-        if (name.equals(TESTS) || name.equals(MESSAGES)) {
+        if (name.equals(RunWriter.TESTS_DIRECTORY_NAME)
+            || name.equals(RunWriter.MESSAGES_DIRECTORY_NAME)) {
           return isPlainDirectory(child) && isEmpty(child);
         }
         return RUN_FILE.matcher(name).matches()

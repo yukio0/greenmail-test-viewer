@@ -48,7 +48,10 @@ final class RunWriter {
 
   static final int FORMAT_VERSION = 1;
   static final String MARKER_FILE_NAME = "greenmail-test-viewer.json";
+  static final String RUN_FILE_NAME = "run.json";
   static final String LOCK_FILE_NAME = "run.lock";
+  static final String TESTS_DIRECTORY_NAME = "tests";
+  static final String MESSAGES_DIRECTORY_NAME = "messages";
   static final String RUNS_LOCK_FILE_NAME = ".lock";
 
   private static final Logger LOGGER = System.getLogger(RunWriter.class.getName());
@@ -144,8 +147,8 @@ final class RunWriter {
       if (lockChannel != null) {
         RUNS_IN_PROGRESS.add(realPath(runDirectory));
       }
-      Files.createDirectories(runDirectory.resolve("tests"));
-      Files.createDirectories(runDirectory.resolve("messages"));
+      Files.createDirectories(runDirectory.resolve(TESTS_DIRECTORY_NAME));
+      Files.createDirectories(runDirectory.resolve(MESSAGES_DIRECTORY_NAME));
 
       Map<String, Object> runJson = new LinkedHashMap<>();
       runJson.put("formatVersion", FORMAT_VERSION);
@@ -154,7 +157,7 @@ final class RunWriter {
       runJson.put("workingDirectory", Path.of("").toAbsolutePath().toString());
       runJson.put("javaVersion", System.getProperty("java.version"));
       runJson.put("greenMailVersion", greenMailVersion());
-      writeAtomically(runDirectory.resolve("run.json"), Json.write(runJson));
+      writeAtomically(runDirectory.resolve(RUN_FILE_NAME), Json.write(runJson));
       return new RunWriter(runDirectory, runJson, lockChannel);
     } catch (IOException | RuntimeException e) {
       abandon(runDirectory, lockChannel, e);
@@ -240,7 +243,7 @@ final class RunWriter {
 
   void writeMail(MailOwner owner, ReceivedMail mail) throws IOException {
     String name = fileName(messageSequence.incrementAndGet());
-    Path messages = runDirectory.resolve("messages");
+    Path messages = runDirectory.resolve(MESSAGES_DIRECTORY_NAME);
     writeAtomically(messages.resolve(name + ".eml"), mail.rawMime());
 
     Map<String, Object> json = new LinkedHashMap<>();
@@ -278,7 +281,8 @@ final class RunWriter {
 
   private void writeTestRecord(Map<String, Object> json) throws IOException {
     String name = fileName(testSequence.incrementAndGet());
-    writeAtomically(runDirectory.resolve("tests").resolve(name + ".json"), Json.write(json));
+    writeAtomically(
+        runDirectory.resolve(TESTS_DIRECTORY_NAME).resolve(name + ".json"), Json.write(json));
   }
 
   // ASCII digits regardless of the default locale.
@@ -295,7 +299,7 @@ final class RunWriter {
     }
     try {
       runJson.put("finishedAt", timestamp(now()));
-      writeAtomically(runDirectory.resolve("run.json"), Json.write(runJson));
+      writeAtomically(runDirectory.resolve(RUN_FILE_NAME), Json.write(runJson));
     } finally {
       RUNS_IN_PROGRESS.remove(realRunDirectory);
       if (lockChannel != null) {

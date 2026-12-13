@@ -254,7 +254,7 @@ class GreenMailTestViewerExtensionTest {
         assertThat(mail.deliveredTo())
             .containsExactly("bcc@example.com", "cc@example.com", "to@example.com");
       } finally {
-        GreenMailTestViewerExtension.unwatchAll();
+        GreenMailFinder.unwatchAll();
         WatchedSample.Holder.GREEN_MAIL.stop();
       }
     }
@@ -328,7 +328,7 @@ class GreenMailTestViewerExtensionTest {
         assertThat(inTest.phase()).isEqualTo("test");
         assertThat(inTest.testMethod()).isEqualTo("sends");
       } finally {
-        GreenMailTestViewerExtension.unwatchAll();
+        GreenMailFinder.unwatchAll();
         WatchedSample.Holder.GREEN_MAIL.stop();
       }
     }
@@ -371,7 +371,7 @@ class GreenMailTestViewerExtensionTest {
         assertThat(run.test("sendsAndFails").path("result").asText()).isEqualTo("failed");
         assertThat(run.tests()).hasSize(1);
       } finally {
-        GreenMailTestViewerExtension.unwatchAll();
+        GreenMailFinder.unwatchAll();
         WatchedSample.Holder.GREEN_MAIL.stop();
       }
     }

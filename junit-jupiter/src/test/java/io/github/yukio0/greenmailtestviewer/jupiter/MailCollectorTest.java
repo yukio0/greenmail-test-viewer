@@ -265,14 +265,13 @@ class MailCollectorTest {
 
   @Test
   void theExtensionLeavesOutMailsDeletedBeforeAClassStarted() throws Exception {
-    assertThat(GreenMailTestViewerExtension.takeNewMails(greenMail, MailOwner.outsideClass(), null))
-        .isNull();
+    assertThat(MailOwnership.takeNewMails(greenMail, MailOwner.outsideClass(), null)).isNull();
     Mails.send(greenMail, "Deleted");
     greenMail.purgeEmailFromAllMailboxes();
     Mails.send(greenMail, "Kept");
 
-    GreenMailTestViewerExtension.OwnedMails taken =
-        GreenMailTestViewerExtension.takeNewMails(greenMail, MailOwner.outsideClass(), null);
+    MailOwnership.OwnedMails taken =
+        MailOwnership.takeNewMails(greenMail, MailOwner.outsideClass(), null);
 
     assertThat(taken.mails).extracting(MailCollectorTest::subject).containsExactly("Kept");
   }
@@ -286,8 +285,8 @@ class MailCollectorTest {
   @Test
   void theExtensionTakesTheMailsOfAnotherGreenMailWhileOneIsDelivering() throws Exception {
     assertCollectsAnotherGreenMailWhileOneIsDelivering(greenMail -> {
-      GreenMailTestViewerExtension.OwnedMails taken =
-          GreenMailTestViewerExtension.takeNewMails(greenMail, MailOwner.outsideClass(), null);
+      MailOwnership.OwnedMails taken =
+          MailOwnership.takeNewMails(greenMail, MailOwner.outsideClass(), null);
       return taken == null ? List.of() : taken.mails;
     });
   }

@@ -3,7 +3,6 @@ import { MESSAGE_GONE, UnreachableError, api, download } from "./api.js";
 import { diffTab } from "./difftab.js";
 import { h, replace, sandboxedFrame } from "./dom.js";
 import {
-  candidateName,
   className,
   formatBytes,
   formatDateTime,
@@ -11,6 +10,7 @@ import {
   isFailure,
   qualifiedTestName,
   resultMarker,
+  senderName,
   testName,
   toErrorMessage,
 } from "./format.js";
@@ -281,33 +281,23 @@ function info(container, message, view, handlers) {
 }
 
 function testSummary(message) {
-  switch (message.phase) {
-    case "test": {
-      const result = resultMarker(message.testResult);
-      return h(
-        "span",
-        { className: "detail-test" },
-        h("span", {
-          className: `marker ${result.className}`,
-          title:
-            message.testResult == null
-              ? "The test has not finished, or its result was not recorded."
-              : null,
-          text: result.label,
-        }),
-        qualifiedTestName(message),
-      );
-    }
-    case "outsideTest":
-      return h("span", {
-        className: "detail-test",
-        text: `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}`,
-      });
-    case "ambiguous":
-      return h("span", { className: "detail-test", text: "(Ambiguous)" });
-    default:
-      return h("span", { className: "detail-test", text: "(Outside test classes)" });
+  if (message.phase !== "test") {
+    return h("span", { className: "detail-test", text: senderName(message) });
   }
+  const result = resultMarker(message.testResult);
+  return h(
+    "span",
+    { className: "detail-test" },
+    h("span", {
+      className: `marker ${result.className}`,
+      title:
+        message.testResult == null
+          ? "The test has not finished, or its result was not recorded."
+          : null,
+      text: result.label,
+    }),
+    senderName(message),
+  );
 }
 
 function failure(result, error) {
@@ -489,7 +479,7 @@ function meta(message) {
   const items = [
     item("Sent by test", sentBy(message), "test", true),
     message.phase === "ambiguous"
-      ? item("Possible tests", message.candidates.map(candidateName).join(", "), "test", true)
+      ? item("Possible tests", message.candidates.map(senderName).join(", "), "test", true)
       : null,
     item("From", message.from ?? "(unknown)"),
     item("To", formatRecipients(message.to)),
@@ -521,7 +511,7 @@ function sentBy(message) {
   switch (message.phase) {
     case "test":
       return [
-        qualifiedTestName(message),
+        senderName(message),
         h("small", {
           className: "detail-meta-note",
           text: `${message.testClass ?? ""}#${message.testMethod ?? ""}`,
@@ -529,13 +519,11 @@ function sentBy(message) {
       ];
     case "outsideTest":
       return [
-        `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}`,
+        senderName(message),
         h("small", { className: "detail-meta-note", text: message.testClass ?? "" }),
       ];
-    case "ambiguous":
-      return "(Ambiguous)";
     default:
-      return "(Outside test classes)";
+      return senderName(message);
   }
 }
 

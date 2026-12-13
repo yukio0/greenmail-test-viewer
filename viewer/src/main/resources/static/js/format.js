@@ -115,17 +115,26 @@ export function qualifiedTestName(test) {
   return `${className(test.testClass ?? null, test.classDisplayName)} \u203a ${testName(test)}`;
 }
 
-// A possible sender of an ambiguous email: a test, or the class or no class that took the email
-// outside tests, such as after @AfterAll.
-export function candidateName(candidate) {
-  switch (candidate.phase) {
-    case "outsideTest": {
-      const name = className(candidate.testClass ?? null, candidate.classDisplayName);
-      return `(Outside tests) \u00b7 ${name}`;
-    }
-    case "outsideClass":
-      return "(Outside test classes)";
+export const OUTSIDE_TESTS = "(Outside tests)";
+export const OUTSIDE_TEST_CLASSES = "(Outside test classes)";
+export const AMBIGUOUS = "(Ambiguous)";
+
+// The emails that a class took outside its tests, such as in @BeforeAll.
+export function outsideTestsName(testClass, classDisplayName) {
+  return `${OUTSIDE_TESTS} \u00b7 ${className(testClass, classDisplayName)}`;
+}
+
+// Who sent an email, by its phase: a test, a class outside its tests, no class, such as after
+// @AfterAll, or one of several. Also names the possible senders of an ambiguous email.
+export function senderName(sender) {
+  switch (sender.phase) {
+    case "test":
+      return qualifiedTestName(sender);
+    case "outsideTest":
+      return outsideTestsName(sender.testClass, sender.classDisplayName);
+    case "ambiguous":
+      return AMBIGUOUS;
     default:
-      return qualifiedTestName(candidate);
+      return OUTSIDE_TEST_CLASSES;
   }
 }

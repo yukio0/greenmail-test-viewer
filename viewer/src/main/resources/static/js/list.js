@@ -1,14 +1,12 @@
 // The mail list of the selected node of the tree.
 import { h, replace } from "./dom.js";
 import {
-  candidateName,
-  className,
   formatDateTime,
   formatRecipients,
   formatShortDateTime,
   isFailure,
-  qualifiedTestName,
   resultMarker,
+  senderName,
 } from "./format.js";
 
 export function renderList(container, messages, view, handlers) {
@@ -267,14 +265,8 @@ function placesInText(text) {
 }
 
 export function sentBy(message) {
-  switch (message.phase) {
-    case "test":
-      return qualifiedTestName(message);
-    case "outsideTest":
-      return `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}`;
-    case "ambiguous":
-      return `(Ambiguous) Possible tests: ${message.candidates.map(candidateName).join(", ")}`;
-    default:
-      return "(Outside test classes)";
-  }
+  const sender = senderName(message);
+  return message.phase === "ambiguous"
+    ? `${sender} Possible tests: ${message.candidates.map(senderName).join(", ")}`
+    : sender;
 }

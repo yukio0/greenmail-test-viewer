@@ -1,12 +1,22 @@
 // The tree of modules, classes and tests, with tree view keyboard navigation.
 import { h, keepingScroll, replace } from "./dom.js";
-import { className, formatDateTime, isFailure, resultMarker, testName } from "./format.js";
+import {
+  AMBIGUOUS,
+  OUTSIDE_TESTS,
+  OUTSIDE_TEST_CLASSES,
+  className,
+  formatDateTime,
+  isFailure,
+  outsideTestsName,
+  resultMarker,
+  testName,
+} from "./format.js";
 
 export const ALL = { key: "all", title: "All messages" };
 
 const GROUPS = [
-  ["outsideClasses", "(Outside test classes)"],
-  ["ambiguous", "(Ambiguous)"],
+  ["outsideClasses", OUTSIDE_TEST_CLASSES],
+  ["ambiguous", AMBIGUOUS],
 ];
 
 export function renderTree(container, tree, view, handlers) {
@@ -243,7 +253,7 @@ function classNode(module, testClass, view, handlers, selections) {
     children.push(
       node(
         outsideTestsSelection(module, testClass),
-        { kind: "group", label: "(Outside tests)", mailCount: testClass.outsideTests.mailCount },
+        { kind: "group", label: OUTSIDE_TESTS, mailCount: testClass.outsideTests.mailCount },
         view,
         handlers,
         selections,
@@ -441,7 +451,7 @@ function classSelection(module, testClass) {
 function outsideTestsSelection(module, testClass) {
   return {
     key: `g:${module.id}:outsideTests:${testClass.uniqueId}`,
-    title: `(Outside tests) \u00b7 ${className(testClass.testClass, testClass.classDisplayName)}`,
+    title: outsideTestsName(testClass.testClass, testClass.classDisplayName),
     source: module.id,
     class: testClass.uniqueId,
     group: "outsideTests",

@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -91,6 +92,16 @@ class ViewerMainTest {
         .isEqualTo("Could not listen on no-such-host:3080: Unknown host");
     assertThat(ViewerMain.listenError("127.0.0.1", 0, new BindException("Address in use")))
         .isEqualTo("Could not listen on 127.0.0.1:0: Address in use");
+  }
+
+  @Test
+  void tellsAboutHowLongNewRecordsTakeToBeFoundInWholeSecondsRoundedUp() {
+    assertThat(ViewerMain.noRecordsYet(Duration.ofSeconds(5)))
+        .isEqualTo(
+            "No records found yet. Run tests with @GreenMailTestViewer; new records are found"
+                + " within about 5 seconds.");
+    assertThat(ViewerMain.noRecordsYet(Duration.ofMillis(7900))).endsWith(" about 8 seconds.");
+    assertThat(ViewerMain.noRecordsYet(Duration.ofMillis(7001))).endsWith(" about 8 seconds.");
   }
 
   @Test

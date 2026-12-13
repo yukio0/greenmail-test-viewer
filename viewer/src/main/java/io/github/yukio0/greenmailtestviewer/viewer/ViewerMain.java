@@ -6,6 +6,7 @@ import java.lang.System.Logger.Level;
 import java.net.BindException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.time.Duration;
 
 /** Starts the viewer: {@code java -jar greenmail-test-viewer.jar [options]}. */
 public final class ViewerMain {
@@ -93,11 +94,7 @@ public final class ViewerMain {
       return;
     }
     if (store.snapshot().sources().isEmpty()) {
-      LOGGER.log(
-          Level.INFO,
-          "No records found yet. Run tests with @GreenMailTestViewer; new records are found within"
-              + " {0} seconds.",
-          store.discoveryInterval().getSeconds());
+      LOGGER.log(Level.INFO, noRecordsYet(store.discoveryInterval()));
     }
     if (options.staticDirectory() != null) {
       LOGGER.log(
@@ -116,6 +113,15 @@ public final class ViewerMain {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
+  }
+
+  // Rounded up, and only about: the search after the wait takes time too.
+  static String noRecordsYet(Duration discoveryInterval) {
+    long seconds = (discoveryInterval.toMillis() + 999) / 1000;
+    return "No records found yet. Run tests with @GreenMailTestViewer; new records are found within"
+        + " about "
+        + seconds
+        + " seconds.";
   }
 
   static String listenError(String host, int port, IOException e) {

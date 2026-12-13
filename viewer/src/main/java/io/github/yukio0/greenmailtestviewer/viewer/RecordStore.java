@@ -140,7 +140,9 @@ final class RecordStore implements AutoCloseable {
   }
 
   /**
-   * How long new output directories may take to be found, after the last search.
+   * How long the next search for output directories waits after the last one. A new output
+   * directory may take a little longer to be found, as the search itself takes time, and whether
+   * the wait is over is checked at every {@link #SCAN_INTERVAL}.
    *
    * @return the wait for the next search
    */

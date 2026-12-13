@@ -34,7 +34,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -103,6 +102,8 @@ final class RecordStore implements AutoCloseable {
   private List<String> discoveryProblems = List.of();
   private volatile List<String> problems = List.of();
   private volatile Duration lastSearch = Duration.ZERO;
+  // When the next search is due, in System.nanoTime(). Set by start(), and then by the searcher.
+  private long nextSearch;
   private volatile ScheduledExecutorService scanner;
   private volatile ScheduledExecutorService searcher;
   private volatile boolean closed;
@@ -431,27 +432,26 @@ final class RecordStore implements AutoCloseable {
         scanMillis,
         scanMillis,
         TimeUnit.MILLISECONDS);
-    scheduleSearch(searches);
+    nextSearch = System.nanoTime() + discoveryInterval().toNanos();
+    searches.scheduleWithFixedDelay(
+        () -> runScan(this::searchIfDue), scanMillis, scanMillis, TimeUnit.MILLISECONDS);
     if (closed) {
       scans.shutdownNow();
       searches.shutdownNow();
     }
   }
 
-  // Each search is scheduled once the last one ended, as the wait depends on how long it took.
-  private void scheduleSearch(ScheduledExecutorService searches) {
+  // Checked at every SCAN_INTERVAL, as the wait for the next search depends on how long the last
+  // one took. A task that runs again and again goes on after any failure, as runScan catches it,
+  // while one that scheduled the next search itself would stop for good if that failed.
+  private void searchIfDue() {
+    if (System.nanoTime() - nextSearch < 0) {
+      return;
+    }
     try {
-      searches.schedule(
-          () -> {
-            runScan(this::searchAndRefresh);
-            if (!closed) {
-              scheduleSearch(searches);
-            }
-          },
-          discoveryInterval().toMillis(),
-          TimeUnit.MILLISECONDS);
-    } catch (RejectedExecutionException e) {
-      // Closed meanwhile.
+      searchAndRefresh();
+    } finally {
+      nextSearch = System.nanoTime() + discoveryInterval().toNanos();
     }
   }
 

@@ -1470,6 +1470,36 @@ class RecordStoreTest {
   }
 
   @Test
+  void keepsSearchingForOutputDirectoriesAfterASearchFails() throws Exception {
+    AtomicInteger searches = new AtomicInteger();
+    SourceFinder failingOnce =
+        new SourceFinder() {
+          @Override
+          List<Found> find(List<Path> roots, Denied denied) {
+            // The first search is the one of start(), and the second the first one scheduled.
+            if (searches.incrementAndGet() == 2) {
+              throw new OutOfMemoryError("thrown by the test");
+            }
+            return super.find(roots, denied);
+          }
+        };
+    RecordStore startedStore = new RecordStore(List.of(project), failingOnce);
+    try {
+      startedStore.start();
+
+      long deadline =
+          System.nanoTime()
+              + RecordStore.MIN_DISCOVERY_INTERVAL.multipliedBy(2).plusSeconds(10).toNanos();
+      while (searches.get() < 3 && System.nanoTime() < deadline) {
+        Thread.sleep(100);
+      }
+      assertThat(searches.get()).isGreaterThanOrEqualTo(3);
+    } finally {
+      startedStore.close();
+    }
+  }
+
+  @Test
   void waitsTheShortestTimeForTheFirstSearchAfterStartingAlsoWhenTheFirstOneWasSlow() {
     AtomicBoolean first = new AtomicBoolean(true);
     SourceFinder slowAtFirst =

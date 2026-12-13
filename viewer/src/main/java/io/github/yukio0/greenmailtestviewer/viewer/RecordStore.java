@@ -218,18 +218,18 @@ final class RecordStore implements AutoCloseable {
    */
   private Discovery search() {
     long start = System.nanoTime();
-    List<String> problems = new ArrayList<>();
+    List<String> searchProblems = new ArrayList<>();
     List<SourceFinder.Found> found =
         finder.find(
             roots,
             (directory, outputDirectory) ->
-                problems.add(
+                searchProblems.add(
                     outputDirectory
                         ? warnings.warnOnce(
                             "denied-below:" + directory, OUTPUT_DIRECTORY_NOT_LISTED, directory)
                         : warnings.warnOnce("denied:" + directory, SEARCH_DENIED, directory)));
     lastSearch = Duration.ofNanos(System.nanoTime() - start);
-    return new Discovery(found, problems);
+    return new Discovery(found, searchProblems);
   }
 
   private boolean discoverSources(Discovery discovery) {

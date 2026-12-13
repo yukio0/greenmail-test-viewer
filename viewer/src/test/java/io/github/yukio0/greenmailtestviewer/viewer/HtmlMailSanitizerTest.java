@@ -89,6 +89,27 @@ class HtmlMailSanitizerTest {
   }
 
   @Test
+  void opensSvgLinksWithAnXlinkAddressLikeTheOthers() {
+    String sanitized =
+        sanitizer.sanitize(
+            "<svg><a xlink:href=\"https://example.com/chart\"><text>Chart</text></a>"
+                + "<a xlink:href=\"#top\"><text>Top</text></a>"
+                + "<a href=\"https://example.com/new\" xlink:href=\"https://example.com/old\">"
+                + "<text>New</text></a></svg>"
+                + "<a xlink:href=\"https://example.com/html\">Not a link</a>");
+
+    assertThat(sanitized)
+        .contains(
+            "<a href=\"https://example.com/chart\" target=\"_blank\""
+                + " rel=\"noopener noreferrer\"><text>Chart</text></a>",
+            "<a href=\"about:srcdoc#top\"><text>Top</text></a>",
+            "<a href=\"https://example.com/new\" target=\"_blank\""
+                + " rel=\"noopener noreferrer\"><text>New</text></a>",
+            "<a xlink:href=\"https://example.com/html\">Not a link</a>")
+        .doesNotContain("example.com/old");
+  }
+
+  @Test
   void opensTheAreasOfAnImageMapInANewTab() {
     String sanitized =
         sanitizer.sanitize(

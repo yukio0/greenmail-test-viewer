@@ -258,8 +258,7 @@ final class MimeMessageParser {
   private PartTree collectOtherTextPart(Part part, State state, String path, Object content) {
     MailPart mailPart = recordPart(part, state, path);
     if (state.bodies.otherTextBody == null) {
-      state.bodies.otherTextBody =
-          nonBlank(textContent(content, charsetParameter(effectiveContentType(part))));
+      state.bodies.otherTextBody = nonBlank(bodyText(part, content));
     }
     return new PartTree(mailPart, List.of());
   }
@@ -353,10 +352,6 @@ final class MimeMessageParser {
     return !(part instanceof Message) && Part.ATTACHMENT.equalsIgnoreCase(safeDisposition(part));
   }
 
-  private static String textContent(Object content) {
-    return textContent(content, null);
-  }
-
   // UTF-8 for a body without a known charset, which Jakarta Mail would read as US-ASCII.
   private static String bodyText(Part part, Object content) {
     String charset = charsetParameter(effectiveContentType(part));
@@ -366,7 +361,7 @@ final class MimeMessageParser {
     try (InputStream input = part.getInputStream()) {
       return new String(input.readAllBytes(), charsetOrUtf8(charset));
     } catch (Exception e) {
-      return textContent(content);
+      return textContent(content, charset);
     }
   }
 

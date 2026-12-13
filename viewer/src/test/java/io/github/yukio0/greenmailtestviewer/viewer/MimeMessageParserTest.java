@@ -791,6 +791,8 @@ class MimeMessageParserTest {
       {"text/html", "8bit"},
       {"text/plain", "utf-8"},
       {"text/plain; charset=x-unknown", "8bit"},
+      {"text/xml", "8bit"},
+      {"text/xml; charset=x-unknown", "8bit"},
     };
     for (String[] testCase : cases) {
       MimeMessage message =

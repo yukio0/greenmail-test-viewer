@@ -35,6 +35,18 @@ class MailLinksTest {
   }
 
   @Test
+  void findsTheSvgLinksWithAnXlinkAddress() {
+    String sanitized =
+        new HtmlMailSanitizer()
+            .sanitize(
+                "<svg><a xlink:href=\"https://example.com/chart\"><text>Chart</text></a></svg>");
+
+    assertThat(find(sanitized, null))
+        .extracting(Link::url, Link::text)
+        .containsExactly(tuple("https://example.com/chart", "Chart"));
+  }
+
+  @Test
   void cutsALongTextWithoutHalfACharacter() {
     String fits = "a".repeat(118) + "😀";
     String cut = "a".repeat(119) + "😀b";

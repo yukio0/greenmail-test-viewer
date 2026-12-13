@@ -8,6 +8,7 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.parser.Parser;
 
 /**
  * Makes the HTML body of a mail safe to show and keeps everything else, so that it looks as
@@ -70,6 +71,16 @@ final class HtmlMailSanitizer {
     for (Element image : body.select("img:not([src]):not([srcset])")) {
       if (!hasSourceWithImage(image)) {
         image.replaceWith(placeholder(image));
+      }
+    }
+    // An SVG link may give its address in xlink:href, which browsers follow when it has no href. It
+    // is moved to href, so that the link opens like the others and is listed with them.
+    for (Element link : body.select("a")) {
+      if (link.hasAttr("xlink:href") && Parser.NamespaceSvg.equals(link.tag().namespace())) {
+        if (!link.hasAttr("href")) {
+          link.attr("href", link.attr("xlink:href"));
+        }
+        link.removeAttr("xlink:href");
       }
     }
     // Links open in a new tab, as the frame may not show other pages. Links to places in the mail

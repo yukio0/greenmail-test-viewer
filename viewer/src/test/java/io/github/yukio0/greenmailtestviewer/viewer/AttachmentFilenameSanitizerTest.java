@@ -80,6 +80,14 @@ class AttachmentFilenameSanitizerTest {
   }
 
   @Test
+  void prefixesTheConsoleNamesAndTheNumberedNamesWithSuperscriptDigits() {
+    assertThat(sanitizer.sanitize("CONIN$.txt", "1")).isEqualTo("_CONIN$.txt");
+    assertThat(sanitizer.sanitize("conout$", "1")).isEqualTo("_conout$");
+    assertThat(sanitizer.sanitize("COM¹.log", "1")).isEqualTo("_COM¹.log");
+    assertThat(sanitizer.sanitize("lpt³.txt", "1")).isEqualTo("_lpt³.txt");
+  }
+
+  @Test
   void keepsNamesThatOnlyContainAWindowsReservedName() {
     assertThat(sanitizer.sanitize("CONSOLE.txt", "1")).isEqualTo("CONSOLE.txt");
     assertThat(sanitizer.sanitize("report.con.txt", "1")).isEqualTo("report.con.txt");

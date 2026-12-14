@@ -6,6 +6,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -133,7 +134,7 @@ final class RunWriter {
       } else {
         LOGGER.log(
             Level.WARNING,
-            "Old runs in {0} are not deleted because file locking is not supported there.",
+            "Old runs in {0} are not deleted because the files there could not be locked.",
             runsDirectory);
       }
       return writer;
@@ -201,7 +202,7 @@ final class RunWriter {
       if (lock != null) {
         return channel;
       }
-    } catch (IOException | UnsupportedOperationException e) {
+    } catch (IOException | UnsupportedOperationException | OverlappingFileLockException e) {
     }
     channel.close();
     return null;
@@ -223,7 +224,9 @@ final class RunWriter {
       try {
         channel.lock();
         return new RunsLock(channel);
-      } catch (IOException | UnsupportedOperationException e) {
+      } catch (IOException | UnsupportedOperationException | OverlappingFileLockException e) {
+        // Overlapping when a copy of the extension that another class loader loaded holds the
+        // lock: Java refuses a second lock in the same JVM rather than waiting for it.
         channel.close();
         return new RunsLock(null);
       }

@@ -774,6 +774,28 @@ class FailuresAndConstraintsTest {
     }
 
     @Test
+    void createsARunWhileAnotherCopyOfTheExtensionInThisJvmHoldsTheLockOfTheRuns()
+        throws IOException {
+      createFinishedRun("20200101-000001-1");
+      Path runsLock =
+          Files.createDirectories(outputDirectory.resolve("runs"))
+              .resolve(RunWriter.RUNS_LOCK_FILE_NAME);
+      // A copy loaded by another class loader does not share the synchronization of RunWriter, and
+      // Java refuses a second lock in the same JVM rather than waiting for it.
+      try (FileChannel channel =
+              FileChannel.open(runsLock, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+          FileLock lock = channel.lock()) {
+        RunWriter writer = RunWriter.create(outputDirectory, 0);
+        writer.finish();
+
+        assertThat(writer.runDirectory().resolve("run.json")).exists();
+        assertThat(outputDirectory.resolve("runs/20200101-000001-1"))
+            .as("old run, not deleted without the lock")
+            .isDirectory();
+      }
+    }
+
+    @Test
     void finishedRunHasItsFinishTimeAndNoLongerHoldsTheLock() throws IOException {
       RecordedRun run = runSamples(RecipientsSample.class);
 

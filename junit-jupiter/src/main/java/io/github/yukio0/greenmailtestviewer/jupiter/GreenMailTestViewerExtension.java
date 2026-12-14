@@ -79,6 +79,20 @@ public final class GreenMailTestViewerExtension
   }
 
   @Override
+  public void interceptBeforeAllMethod(
+      Invocation<Void> invocation,
+      ReflectiveInvocationContext<Method> invocationContext,
+      ExtensionContext extensionContext)
+      throws Throwable {
+    // GreenMail that other extensions start in their beforeAll, after this extension's, is found
+    // only now. Recording starts before each @BeforeAll method, so that the mails it deletes are
+    // recorded too.
+    Recording.record(
+        extensionContext, () -> MailOwnership.startRecording(classGreenMails(extensionContext)));
+    invocation.proceed();
+  }
+
+  @Override
   public void beforeEach(ExtensionContext context) {
     Recording.record(
         context,

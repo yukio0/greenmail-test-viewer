@@ -20,6 +20,7 @@ import io.github.yukio0.greenmailtestviewer.jupiter.samples.PausedDeliverySample
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.PerClassExtensionSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.PerMethodExtensionSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.PurgeDuringTestSample;
+import io.github.yukio0.greenmailtestviewer.jupiter.samples.PurgeInBeforeAllSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.PurgeInBeforeEachSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.RecipientsSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.SeparateSendsSample;
@@ -119,6 +120,14 @@ class GreenMailTestViewerExtensionTest {
       RecordedMail mail = run.mail("static before each first");
       assertThat(mail.phase()).isEqualTo("test");
       assertThat(mail.testMethod()).isEqualTo("first");
+    }
+
+    @Test
+    void mailsDeletedInBeforeAllAreStillRecordedOutsideOfTests() throws IOException {
+      RecordedRun run = runSamples(PurgeInBeforeAllSample.class);
+
+      assertThat(run.mail("purged in before all").phase()).isEqualTo("outsideTest");
+      assertThat(run.subjectsOf("sendsAfterThePurge")).containsExactly("sent by the test");
     }
 
     @Test

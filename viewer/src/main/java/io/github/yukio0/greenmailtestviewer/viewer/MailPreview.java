@@ -1,6 +1,7 @@
 package io.github.yukio0.greenmailtestviewer.viewer;
 
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailSummary;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 
@@ -26,17 +27,18 @@ final class MailPreview {
     String html = summary.otherHtmlText();
     if (html != null
         && !terms.isEmpty()
-        && (body == null || firstMatch(body, terms) < 0)
-        && firstMatch(html, terms) >= 0) {
+        && (body == null || firstMatch(composed(body), terms) < 0)
+        && firstMatch(composed(html), terms) >= 0) {
       return html;
     }
     return body;
   }
 
   static String ofText(String body, List<String> terms) {
-    if (body == null) {
-      return null;
-    }
+    return body == null ? null : preview(composed(body), terms);
+  }
+
+  private static String preview(String body, List<String> terms) {
     int match = firstMatch(body, terms);
     int start = 0;
     if (match >= 0 && match + longest(terms) > LENGTH) {
@@ -51,6 +53,11 @@ final class MailPreview {
       end--;
     }
     return (start > 0 ? "…" : "") + body.substring(start, end);
+  }
+
+  // Composed as the search composes the texts, so that the place of a term fits the text shown.
+  private static String composed(String text) {
+    return Normalizer.normalize(text, Normalizer.Form.NFC);
   }
 
   private static int firstMatch(String text, List<String> terms) {

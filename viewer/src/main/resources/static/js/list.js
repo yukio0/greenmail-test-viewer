@@ -14,6 +14,7 @@ export function renderList(container, messages, view, handlers) {
   const focusedId = focused?.dataset.id ?? null;
   const moreFocused = container.querySelector(".list-more button:focus") != null;
   const terms = view.query
+    .normalize("NFC")
     .toLowerCase()
     .split(/\s+/)
     .filter((term) => term !== "");
@@ -216,10 +217,13 @@ function attachmentCount(count) {
   );
 }
 
-function marked(text, terms) {
+function marked(original, terms) {
   if (terms.length === 0) {
-    return text;
+    return original;
   }
+  // Composed as the server composes the texts that it searches, so that a character written as a
+  // letter and a combining mark is marked like the single character.
+  const text = original.normalize("NFC");
   const lower = text.toLowerCase();
   // Some characters, such as U+0130, become longer in lower case, which shifts the positions after
   // them.

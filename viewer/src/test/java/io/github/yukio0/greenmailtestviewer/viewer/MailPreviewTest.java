@@ -64,6 +64,17 @@ class MailPreviewTest {
   }
 
   @Test
+  void findsATermWrittenInAnotherUnicodeNormalForm() {
+    // プラン with the sound mark as a combining character (NFD), and the term composed (NFC).
+    String body = START + "Your \u30d5\u309a\u30e9\u30f3 is ready.";
+
+    String composed = START + "Your \u30d7\u30e9\u30f3 is ready.";
+    int start = composed.indexOf("\u30d7\u30e9\u30f3") - MailPreview.CONTEXT;
+    assertThat(MailPreview.ofText(body, List.of("\u30d7\u30e9\u30f3")))
+        .isEqualTo("\u2026" + composed.substring(start));
+  }
+
+  @Test
   void doesNotCutACharacterInTwo() {
     String emoji = "\uD83D\uDE00";
     String body = emoji.repeat(100) + " end";

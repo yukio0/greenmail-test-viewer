@@ -1,10 +1,10 @@
 package io.github.yukio0.greenmailtestviewer.viewer;
 
+import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Timestamp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -127,7 +127,7 @@ final class MailListQuery {
     if (query == null) {
       return terms;
     }
-    for (String term : query.toLowerCase(Locale.ROOT).split("(?U)\\s+")) {
+    for (String term : MailRecord.searchForm(query).split("(?U)\\s+")) {
       if (!term.isEmpty()) {
         terms.add(term);
       }

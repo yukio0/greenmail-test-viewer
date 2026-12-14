@@ -20,6 +20,13 @@ class MailListQueryTest {
   }
 
   @Test
+  void composesTheSearchTermsAsTheSearchedTexts() {
+    // ガイド with the sound marks as combining characters (NFD), and Å as A and a ring above.
+    assertThat(MailListQuery.searchTerms("\u30ab\u3099\u30a4\u30c8\u3099 A\u030a"))
+        .containsExactly("\u30ac\u30a4\u30c9", "\u00e5");
+  }
+
+  @Test
   void rejectsParametersItCannotUse() {
     for (Map<String, String> wrong :
         List.of(

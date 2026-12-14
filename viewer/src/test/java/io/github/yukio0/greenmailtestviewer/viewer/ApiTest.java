@@ -312,6 +312,30 @@ class ApiTest {
   }
 
   @Test
+  void theSearchFindsTextInEitherUnicodeNormalForm() throws Exception {
+    // プラン with the sound mark as a combining character (NFD), as macOS writes file names, and
+    // ガイド with the composed characters (NFC).
+    String decomposedPlan = "\u30d5\u309a\u30e9\u30f3";
+    String guide = "\u30ac\u30a4\u30c9";
+    String body = "Hello. ".repeat(40) + "Your " + decomposedPlan + " is ready.";
+    run.testMail(
+        SIGNUP,
+        "sendsPlan",
+        RecordFiles.eml(decomposedPlan, body).getBytes(StandardCharsets.UTF_8),
+        "2026-11-01T10:00:05.500Z");
+    run.testMail(SIGNUP, "sendsGuide", guide, "2026-11-01T10:00:05.600Z");
+    store.refresh(false);
+
+    JsonNode found = json("/api/messages?q=" + encode("\u30d7\u30e9\u30f3")).path("messages");
+    assertThat(found).hasSize(1);
+    assertThat(found.get(0).path("preview").asText())
+        .startsWith("\u2026")
+        .endsWith("Your \u30d7\u30e9\u30f3 is ready.");
+    assertThat(subjects("/api/messages?q=" + encode("\u30ab\u3099\u30a4\u30c8\u3099")))
+        .containsExactly(guide);
+  }
+
+  @Test
   void theSearchFindsWordsThatOnlyTheHtmlBodyHas() throws Exception {
     String mail =
         String.join(

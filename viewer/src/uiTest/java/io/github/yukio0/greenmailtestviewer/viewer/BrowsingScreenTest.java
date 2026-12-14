@@ -392,6 +392,18 @@ class BrowsingScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void marksTheTermsWrittenInAnotherUnicodeNormalForm() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    // プラン with the sound mark as a combining character (NFD).
+    run.testMail(SIGNUP, "sendsPlan", "New \u30d5\u309a\u30e9\u30f3", "2026-11-01T10:00:01.000Z");
+    open();
+
+    page.locator("#search").fill("\u30d7\u30e9\u30f3");
+    assertThat(cards()).hasCount(1);
+    assertThat(cards().locator(".message-subject mark")).hasText("\u30d7\u30e9\u30f3");
+  }
+
+  @Test
   void failedOnlyShowsOnlyTheFailedTests() {
     writeRun();
     open();

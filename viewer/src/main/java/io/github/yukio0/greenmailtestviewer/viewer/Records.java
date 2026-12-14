@@ -1,6 +1,7 @@
 package io.github.yukio0.greenmailtestviewer.viewer;
 
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -284,10 +285,19 @@ final class Records {
       StringBuilder text = new StringBuilder();
       for (String part : parts) {
         if (part != null) {
-          text.append(part.toLowerCase(Locale.ROOT)).append('\n');
+          text.append(searchForm(part)).append('\n');
         }
       }
       return text.toString();
+    }
+
+    /**
+     * A text as the search compares it: in lower case, and composed (NFC), so that a character
+     * written as a letter and a combining mark, as macOS writes file names, matches the single
+     * character.
+     */
+    static String searchForm(String text) {
+      return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     }
 
     private static List<TestRef> concat(TestRef first, List<TestRef> rest) {
@@ -297,8 +307,9 @@ final class Records {
       return all;
     }
 
-    boolean matches(List<String> lowerCaseTerms) {
-      for (String term : lowerCaseTerms) {
+    /** Whether the mail has all the terms, each in the {@link #searchForm search form}. */
+    boolean matches(List<String> terms) {
+      for (String term : terms) {
         if (!searchText.contains(term)) {
           return false;
         }

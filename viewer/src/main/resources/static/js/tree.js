@@ -118,11 +118,15 @@ export function findNode(tree, selection) {
   return null;
 }
 
-// The link to a failed test does not name the module, so the test whose run started last is chosen.
-export function findTest(tree, uniqueId) {
+// The link to a failed test does not name the module. The test is looked for in the module of the
+// run that the link names, when known, and else the test whose run started last is chosen.
+export function findTest(tree, uniqueId, source = null) {
   let found = null;
   let foundStartedAt = Number.NEGATIVE_INFINITY;
   for (const module of tree?.modules ?? []) {
+    if (source != null && module.id !== source) {
+      continue;
+    }
     for (const testClass of module.classes) {
       for (const test of testClass.tests) {
         const startedAt = Date.parse(test.run?.startedAt ?? "");

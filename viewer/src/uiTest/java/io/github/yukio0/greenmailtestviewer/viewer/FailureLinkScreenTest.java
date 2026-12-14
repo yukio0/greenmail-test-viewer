@@ -41,6 +41,22 @@ class FailureLinkScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void opensTheTestInTheModuleOfTheRunWhenAnotherModuleHasTheSameTest() {
+    writeRuns("passed", "failed");
+    RecordFiles admin = RecordFiles.create(project.resolve("admin/build/greenmail-test-viewer"));
+    RunFiles other = admin.run("run3", "2026-11-01T11:00:00.000Z");
+    other.testMail(SIGNUP, "sendsWelcome", "Welcome, other module", "2026-11-01T11:00:01.000Z");
+    other.test(SIGNUP, "sendsWelcome", "passed", "2026-11-01T11:00:02.000Z");
+    other.finish("2026-11-01T11:00:03.000Z");
+    openLink("run2");
+
+    assertThat(listTitle()).hasText("sendsWelcome()");
+    assertThat(cards()).hasCount(1);
+    assertThat(cards()).containsText("Welcome, second try");
+    assertThat(page.locator("#run-select")).hasValue("");
+  }
+
+  @Test
   void opensTheLatestResultWhenTheRunIsNoLongerKept() {
     writeRuns("failed", "passed");
     openLink("20261101-080000-1234-0a1b2c3d");

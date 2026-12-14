@@ -181,16 +181,16 @@ async function refreshFor(isLatest) {
     saveUrl(false);
   }
   state.runs = runs;
-  const linkedRun = runOfLink(shown.tree);
-  if (linkedRun != null) {
-    shown = await loadTree(linkedRun);
+  const link = runOfLink(shown.tree);
+  if (link?.run != null) {
+    shown = await loadTree(link.run);
     if (!isLatest()) {
       return false;
     }
     state.run = shown.run;
   }
   state.tree = shown.tree;
-  resolveSelection();
+  resolveSelection(link?.source ?? null);
   drawRuns();
   sidePanels.drawRunInfo();
   drawTree();
@@ -213,9 +213,9 @@ async function loadTree(run) {
   }
 }
 
-// The link to a failed test names the run in which it failed. That run is shown on its own when the
-// latest result of the test is from another run, such as after the tests ran again. Until the run
-// is read, and once it is no longer kept, the latest result is shown.
+// The link to a failed test names the run in which it failed: the module of that run, and the run
+// to show on its own when the latest result of the test is from another run, such as after the
+// tests ran again. Until the run is read, and once it is no longer kept, the latest result is shown.
 function runOfLink(tree) {
   const name = state.pendingTestRun;
   if (state.pendingTest == null || name == null || state.run !== "") {
@@ -226,16 +226,17 @@ function runOfLink(tree) {
     const run = module?.runs.find((found) => found.name === name);
     if (run != null) {
       state.pendingTestRun = null;
-      return run.id === result.runId ? null : run.id;
+      return { source: result.source, run: run.id === result.runId ? null : run.id };
     }
   }
   return null;
 }
 
-function resolveSelection() {
+// The module of the run that a link names, if known, as another module may have the same test.
+function resolveSelection(linkSource) {
   state.awaitingTree = false;
   if (state.pendingTest != null) {
-    const test = findTest(state.tree, state.pendingTest);
+    const test = findTest(state.tree, state.pendingTest, linkSource);
     if (test == null) {
       return;
     }

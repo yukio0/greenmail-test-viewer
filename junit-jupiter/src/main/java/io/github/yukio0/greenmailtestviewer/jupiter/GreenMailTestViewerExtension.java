@@ -178,7 +178,8 @@ public final class GreenMailTestViewerExtension
           }
         });
     // JUnit does not report a @TestFactory method to test watchers, so its own failure is recorded
-    // here.
+    // here. Its success is not: the viewer stops showing an earlier failure once its dynamic tests
+    // ran again.
     if (isTestFactory(context)) {
       context
           .getExecutionException()

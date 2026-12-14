@@ -143,7 +143,9 @@ final class ResultView {
 
     ModuleNode build() {
       Map<String, ClassNode> classes = new HashMap<>();
-      for (Map.Entry<String, Evidence> test : latestRunOfEachTest().entrySet()) {
+      Map<String, Evidence> tests = latestRunOfEachTest();
+      removeTestsThatRanAgainInside(tests);
+      for (Map.Entry<String, Evidence> test : tests.entrySet()) {
         TestNode node = testNode(test.getKey(), test.getValue().run);
         classNode(
                 classes, classUniqueId(node.uniqueId()), node.testClass(), node.classDisplayName())
@@ -216,6 +218,26 @@ final class ResultView {
         }
       }
       return tests;
+    }
+
+    /**
+     * A {@code @TestFactory} has a record of its own only when it failed, as JUnit does not report
+     * it to test watchers. Once its dynamic tests ran in a later run, that failure is no longer the
+     * latest result of the factory, which ran again without a record.
+     */
+    private static void removeTestsThatRanAgainInside(Map<String, Evidence> tests) {
+      Map<String, Integer> latestRunInside = new HashMap<>();
+      for (Map.Entry<String, Evidence> test : tests.entrySet()) {
+        String uniqueId = test.getKey();
+        for (int end = uniqueId.indexOf("]/["); end >= 0; end = uniqueId.indexOf("]/[", end + 1)) {
+          latestRunInside.merge(
+              uniqueId.substring(0, end + 1), test.getValue().runOrder, Math::max);
+        }
+      }
+      tests
+          .entrySet()
+          .removeIf(
+              test -> latestRunInside.getOrDefault(test.getKey(), -1) > test.getValue().runOrder);
     }
 
     private TestNode testNode(String uniqueId, Run run) {

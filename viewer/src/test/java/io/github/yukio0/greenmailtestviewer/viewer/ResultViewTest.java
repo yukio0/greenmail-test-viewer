@@ -382,6 +382,37 @@ class ResultViewTest {
   }
 
   @Test
+  void aFailureOfATestFactoryIsNoLongerShownOnceItsDynamicTestsRanAgain() {
+    String factoryId = classId(SIGNUP) + "/[test-factory:signups()]";
+    String dynamicTestId = factoryId + "/[dynamic-test:#1]";
+    RecordFiles output = output("app");
+    RunFiles first = output.run("run1", "2026-11-01T10:00:00.000Z");
+    first.testWithId(factoryId, SIGNUP, "signups", "failed", "2026-11-01T10:00:01.000Z");
+    first.finish("2026-11-01T10:00:02.000Z");
+    RunFiles second = output.run("run2", "2026-11-01T11:00:00.000Z");
+    second.testWithId(
+        dynamicTestId, SIGNUP, "signups", "alice", "passed", "2026-11-01T11:00:01.000Z");
+    second.finish("2026-11-01T11:00:02.000Z");
+
+    ClassNode fixed = classNode(latest(), SIGNUP);
+    assertThat(fixed.tests()).extracting(TestNode::uniqueId).containsExactly(dynamicTestId);
+    assertThat(fixed.failureCount()).isZero();
+
+    // A factory that fails after some of its dynamic tests ran shows the failure of that run.
+    RunFiles third = output.run("run3", "2026-11-01T12:00:00.000Z");
+    third.testWithId(
+        dynamicTestId, SIGNUP, "signups", "alice", "passed", "2026-11-01T12:00:01.000Z");
+    third.testWithId(factoryId, SIGNUP, "signups", "failed", "2026-11-01T12:00:02.000Z");
+    third.finish("2026-11-01T12:00:03.000Z");
+
+    ClassNode failedAgain = classNode(latest(), SIGNUP);
+    assertThat(failedAgain.tests())
+        .extracting(TestNode::uniqueId)
+        .containsExactlyInAnyOrder(factoryId, dynamicTestId);
+    assertThat(failedAgain.failureCount()).isEqualTo(1);
+  }
+
+  @Test
   void runsThatOverlapTheLatestRunCountAsTheLatestRun() {
     RecordFiles output = output("app");
     RunFiles first = output.run("run1", "2026-11-01T10:00:00.000Z");

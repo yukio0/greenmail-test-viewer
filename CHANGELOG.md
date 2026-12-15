@@ -6,8 +6,8 @@ The notable changes in each version of GreenMail Test Viewer.
 
 ### Extension
 
-- Records the emails that a `@BeforeEach` method deletes from GreenMail, for example with
-  `purgeEmailFromAllMailboxes()`, also when `GreenMailExtension` starts GreenMail for each test.
+- Records the emails that a `@BeforeAll` or `@BeforeEach` method deletes from GreenMail, for
+  example with `purgeEmailFromAllMailboxes()`, also when `GreenMailExtension` starts GreenMail.
   Before, these emails were lost.
 - The link logged for a failed test opens the run in which the test failed, also after the tests
   ran again, in a viewer of this version or later. Before, it opened the latest result of the
@@ -15,27 +15,71 @@ The notable changes in each version of GreenMail Test Viewer.
 - An email received outside tests, for example in `@AfterAll`, while a test of another class used
   the same GreenMail instance, lists the class among its possible tests. Before, it listed only the
   other test, even when it was the only one, as if that test had sent it.
+- Still deletes the old runs when it cannot check whether one of them has finished, such as a run
+  of another user, which it keeps and names in a warning. Before, it deleted no old run then.
+- Leaves out the spaces around the values of the settings, also full-width ones, such as those
+  that `junit-platform.properties` keeps at the end of a line. Before, `output-dir` kept the
+  spaces at its end, and the other settings kept full-width spaces.
+- Records the emails also when a copy of the extension that another class loader loaded in the
+  same JVM holds the lock of the runs. Before, it recorded nothing then.
 
 ### Viewer
 
 - Shows the emails of a test about a second after the test ends, rather than up to five seconds
   later: it checks the records twice a second, and the page asks for changes every second.
+- Finds a new output directory, such as that of a module whose tests ran for the first time,
+  within about five seconds, or longer in a large project where the search takes long, rather than
+  up to 30 seconds. The search no longer holds up the checks of the records.
 - While the records change, the email that is shown is no longer read again each time, which took
   long for a large one, unless its file was replaced. Only the result of its test and its run are
   checked.
-- While the records change, the buttons and **More details** of the email that is shown, and the
-  **Show more** button of the list, keep the focus, and a download of the `.eml` that fails
-  meanwhile still tells why. Before, the focus was lost each time a test of the same run sent an
-  email or the result of the test changed.
-- The edges that resize the panes tell screen readers the current width or height of their pane.
-  Before, they told it only after it was changed with them, and no longer after a double-click.
+- Shows the new content of an email in the list and the search when its file is replaced. Before,
+  they kept what was read the first time.
+- When only an attachment is gone, because the file of its email was replaced, its download and
+  preview tell that the attachment is no longer available, rather than the email.
+- While the records change, the buttons and **More details** of the email that is shown, the
+  tests listed for a class that is shown, and the **Show more** button of the list keep the focus,
+  also when the file of the email was replaced, and a download of the `.eml` that fails meanwhile
+  still tells why. Before, the focus was lost each time a test of the same run sent an email or the
+  result of the test changed.
+- **Copy** keeps the focus when it copies without the clipboard API, as when the viewer is opened
+  by a host name, **Download** while the file downloads, and **Failed only** when it can no longer
+  be pressed. When the button of the new emails goes while it has the focus, the focus moves to the
+  order button. Before, the focus was lost. **Copied** shows for two seconds after each press of
+  **Copy**, also when it is pressed again.
+- The edges that resize the panes tell screen readers the current width or height of their pane,
+  and the largest that the layout leaves for it. Before, they told the size only after it was
+  changed with them, and no longer after a double-click, and as the largest a fixed size.
+- Screen readers name the buttons that set the size of the HTML preview **Preview size**.
 - Shows a class among the possible tests of an `(Ambiguous)` email as `(Outside tests)`, such as
   `(Outside tests) · OrderTest`, when the extension of this version or later recorded it so.
+- **Failed only** leaves out the `(Outside tests)` emails of a class unless its setup or teardown
+  failed, as only then they may tell why. Before, it showed them for each class with a failed test.
+- A `@TestFactory` method that failed is no longer shown as failed in the latest results once its
+  dynamic tests ran in a later run. Before, its failure stayed the latest result.
+- A past run whose class setup failed shows, and counts as failed, only the tests of the class
+  known by then. Before, it also showed the tests added in later runs.
 - Does not follow links or junctions inside a directory with records, so that a link put there
   cannot make the viewer read a file elsewhere and serve it, for example as a raw `.eml` download.
+- Removes the SVG animations in the HTML of an email that could change its links or what it loads
+  after the viewer made it safe. An SVG link whose address is only in `xlink:href` opens in a new
+  tab and is listed in the **Links** tab, like the other links.
 - Shows, and searches, every text of a `multipart/mixed` email in its text body, such as a footer
-  added after the text, rather than only the first. A blank text or HTML part no longer hides the
-  body after it.
+  added after the text, also when the text is in another format, such as Markdown, rather than only
+  one of them. A blank text or HTML part no longer hides the body after it.
+- Shows the body of an email rather than that of an email forwarded in it, also when the forwarded
+  email comes first. The HTML or text of the forwarded email is shown only when the email has none
+  of its own.
+- Reads a text body of another type without a charset, such as `text/markdown`, as UTF-8, like a
+  plain text body. Before, its characters other than ASCII were garbled.
+- The search finds a text written with a letter and a combining mark, as macOS writes some file
+  names, also when searched with the single character, and the other way around.
+- No longer makes a link of a scheme that ends a sentence of a text body, as in "Addresses start
+  with https://.".
+- Downloaded attachments named like the console (`CONIN$`, `CONOUT$`) or like a port with a
+  superscript digit, such as `COM¹`, also get a `_` in front, as Windows reserves these names too.
+- When its port is taken, the viewer suggests a `viewer-url` for the address that it is to listen
+  on, and writes an IPv6 address in brackets. Before, it always suggested `127.0.0.1`.
 - The **Diff** tab compares an email with the email that the same test sent in another kept run:
   the earlier run by default, or one chosen from a list. It shows what changed in the subject and
   addresses, the text body, the HTML source, the attachments (by their exact size and the SHA-256

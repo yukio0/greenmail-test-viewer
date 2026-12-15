@@ -613,11 +613,13 @@ async function loadDiff(force = false) {
   const sameOther =
     otherId === previous.otherId &&
     (previous.other.status === "loaded" || previous.other.status === "gone");
-  // Until a replaced mail is loaded again, the comparison with it stays.
+  // Until a replaced mail is loaded again, the comparison with it stays. One that was not found is
+  // asked for again, as its file may have been missing only while it was replaced.
   const keepOther =
     sameOther &&
-    (previous.other.status === "gone" ||
-      (otherId === loadedId && loadedRecord?.fileVersion === previous.other.message.fileVersion));
+    previous.other.status === "loaded" &&
+    otherId === loadedId &&
+    loadedRecord?.fileVersion === previous.other.message.fileVersion;
   state.diff = {
     messageId: id,
     status: "loaded",

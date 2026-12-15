@@ -143,6 +143,43 @@ class DiffScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void theMailComparedWithIsLoadedAgainWhenTheRecordsChangeAfterItWasNotFound() {
+    welcomeRun("run1", "10", "1111");
+    welcomeRun("run2", "11", "2222");
+    open();
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+    // The file of the mail compared with is missing for a moment, as while it is replaced.
+    Pattern mail = Pattern.compile("/api/messages/[^/?]+$");
+    boolean[] missing = {false};
+    page.route(
+        url -> mail.matcher(url).find(),
+        route -> {
+          if (missing[0]) {
+            route.resume();
+          } else {
+            missing[0] = true;
+            route.fulfill(
+                new Route.FulfillOptions()
+                    .setStatus(404)
+                    .setContentType("application/json")
+                    .setBody("{\"error\": \"This message is no longer available.\"}"));
+          }
+        });
+    tab("Diff").click();
+    assertThat(tabPanel()).containsText("The message to compare with is no longer available.");
+
+    output
+        .run("run3", "2026-11-01T12:00:00.000Z")
+        .outsideClassMail("Nightly report", "2026-11-01T12:00:01.000Z");
+    readRecordsAgain();
+
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+    assertThat(section("Text").locator(".diff-line.added mark")).hasText("2222");
+    forgetFailedRequests();
+  }
+
+  @Test
   void aRunAddedWhileAnotherTabIsShownIsComparedWithWhenTheTabIsShownAgain() {
     welcomeRun("run1", "10", "1111");
     open();

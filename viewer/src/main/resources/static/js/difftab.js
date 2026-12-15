@@ -1,6 +1,6 @@
 // The Diff tab: the selected mail compared with a mail that the same test sent in another run.
 import { append, h } from "./dom.js";
-import { collapse, countChanges, diffLines } from "./diff.js";
+import { collapse, countChanges, diffLines, splitLines } from "./diff.js";
 import { formatDateTime, formatRecipients, resultMarker } from "./format.js";
 
 const CONTEXT_LINES = 3;
@@ -174,7 +174,7 @@ function comparison(message, run, diff, ignoreVolatile) {
       return empty("Loading\u2026");
   }
   const all = sections(other.message, message, ignoreVolatile);
-  const changed = all.filter((section) => section.added + section.removed > 0);
+  const changed = all.filter(isChanged);
   const otherRun = run == null ? "the other run" : `the run of ${formatDateTime(run.startedAt)}`;
   return h(
     "div",
@@ -219,40 +219,52 @@ function sections(before, after, ignoreVolatile) {
   return [
     section("Summary", summary(before), summary(after), "a summary"),
     section("Text", before.textBody, after.textBody, "a text body"),
-    section(
-      "HTML Source",
-      htmlLines(before.htmlSource),
-      htmlLines(after.htmlSource),
-      "an HTML body",
-    ),
+    section("HTML Source", before.htmlSource, after.htmlSource, "an HTML body", htmlLines),
     section("Attachments", attachments(before), attachments(after), "attachments"),
     section("Headers", headers(before, ignoreVolatile), headers(after, ignoreVolatile), "headers"),
   ];
 }
 
 // The same lines are kept while the texts stay the same, so that the lines shown stay shown.
-function section(title, before, after, what) {
+// toLines makes the lines to compare of each text.
+function section(title, before, after, what, toLines = (text) => text) {
   const found = shown.sections.get(title);
   if (found != null && found.before === before && found.after === after) {
     return found;
   }
-  const computed = { ...compare(title, before, after, what), before, after };
+  const computed = { ...compare(title, before, after, what, toLines), before, after };
   shown.sections.set(title, computed);
   return computed;
 }
 
-function compare(title, before, after, what) {
+function compare(title, before, after, what, toLines) {
   if (before == null && after == null) {
     return { title, lines: null, added: 0, removed: 0, note: `Neither message has ${what}.` };
   }
-  const lines = diffLines(before ?? "", after ?? "");
+  const lines = diffLines(toLines(before) ?? "", toLines(after) ?? "");
+  const counts = countChanges(lines);
+  // All the lines are the same, but the texts break lines in other places. This happens when the
+  // lines of the HTML source break between tags where one of the texts had no line break.
+  const breaksOnly =
+    before != null &&
+    after != null &&
+    counts.added + counts.removed === 0 &&
+    splitLines(before).join("\n") !== splitLines(after).join("\n");
   const note =
     before == null
       ? `Only this message has ${what}.`
       : after == null
         ? `Only the other message has ${what}.`
-        : null;
-  return { title, lines, note, ...countChanges(lines) };
+        : breaksOnly
+          ? "Only the line breaks between tags differ, which the lines do not show: they break" +
+            " between all tags. Between inline elements, such as links, a line break shows as" +
+            " a space."
+          : null;
+  return { title, lines, note, breaksOnly, ...counts };
+}
+
+function isChanged(section) {
+  return section.added + section.removed > 0 || section.breaksOnly === true;
 }
 
 // Who the mail was delivered to tells also the Bcc addresses, which the mail that GreenMail
@@ -326,7 +338,7 @@ function headers(message, ignoreVolatile) {
 }
 
 function sectionView(section) {
-  const changed = section.added + section.removed > 0;
+  const changed = isChanged(section);
   const toggled = shown.toggled;
   const details = h(
     "details",
@@ -355,6 +367,9 @@ function sectionView(section) {
 function changeCount(section) {
   if (section.lines == null) {
     return h("span", { className: "diff-count", text: "None" });
+  }
+  if (section.breaksOnly) {
+    return h("span", { className: "diff-count", text: "Line breaks only" });
   }
   if (section.added + section.removed === 0) {
     return h("span", { className: "diff-count", text: "No changes" });

@@ -521,6 +521,40 @@ class DiffScreenTest extends ScreenTestBase {
     forgetErrors("cid:logo@example.com");
   }
 
+  @Test
+  void showsWhenOnlyTheLineBreaksBetweenTagsDiffer() {
+    String first = "<a href=\"https://example.com/a\">A</a>";
+    String second = "<a href=\"https://example.com/b\">B</a>";
+    welcomeRun("run1", "10", linksMail("10", first + second));
+    // Shown as a space between the links.
+    welcomeRun("run2", "11", linksMail("11", first + "\r\n" + second));
+    open();
+    card("Links").click();
+    tab("Diff").click();
+
+    assertThat(tabPanel()).containsText("Differences in HTML Source.");
+    assertThat(section("HTML Source")).hasAttribute("open", "");
+    assertThat(section("HTML Source").locator(".diff-count")).hasText("Line breaks only");
+    assertThat(section("HTML Source").locator(".diff-note"))
+        .containsText("Only the line breaks between tags differ");
+  }
+
+  private static byte[] linksMail(String hour, String html) {
+    return String.join(
+            "\r\n",
+            "From: sender@example.com",
+            "To: receiver@example.com",
+            "Subject: Links",
+            "Date: Sun, 1 Nov 2026 " + hour + ":00:01 +0000",
+            "Message-ID: <" + hour + "@example.com>",
+            "MIME-Version: 1.0",
+            "Content-Type: text/html; charset=UTF-8",
+            "",
+            html,
+            "")
+        .getBytes(StandardCharsets.UTF_8);
+  }
+
   private static byte[] logoMail(String hour, String contentId) {
     return String.join(
             "\r\n",

@@ -13,13 +13,16 @@ import com.icegreen.greenmail.user.UserManager;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.lang.ref.SoftReference;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -32,11 +35,14 @@ import java.util.WeakHashMap;
  * distinguishes the copies of one transaction from identical mails sent separately, and lets a
  * collection skip a transaction until every recipient has its copy. Keeping the stored copies lets
  * a collection take a mail that was deleted before it, for example by a test that purges GreenMail
- * or by a POP3 client.
+ * or deletes the user, or by a POP3 client.
  */
 final class DeliveryRecorder {
 
-  private final Map<MailFolder, Map<Long, Copy>> copiesByUid = new WeakHashMap<>();
+  private final Map<MailFolder, Inbox> inboxes = new WeakHashMap<>();
+  // Held by GreenMail instance, so that the copies in the inbox of a user that a test deleted are
+  // still there for a collection after GreenMail let go of the inbox.
+  private final Map<UserManager, Set<Inbox>> inboxesWithCopies = new WeakHashMap<>();
   private final Map<MovingMessage, Transaction> transactions = new WeakHashMap<>();
   // One transaction per GreenMail instance is enough: GreenMail delivers one mail to all its
   // recipients before the next, as SmtpManager.send is synchronized. A transaction whose end was
@@ -70,22 +76,40 @@ final class DeliveryRecorder {
   }
 
   synchronized Long transactionOf(MailFolder folder, long uid) {
-    Map<Long, Copy> byUid = copiesByUid.get(folder);
-    Copy copy = byUid == null ? null : byUid.get(uid);
+    Inbox inbox = inboxes.get(folder);
+    Copy copy = inbox == null ? null : inbox.copies.get(uid);
     return copy == null ? null : copy.transaction;
   }
 
-  /** The copies stored in the folder that were not forgotten yet, by their UID. */
-  synchronized Map<Long, Copy> copiesIn(MailFolder folder) {
-    Map<Long, Copy> byUid = copiesByUid.get(folder);
-    return byUid == null ? Map.of() : new HashMap<>(byUid);
+  /** The copies delivered to the folder, or {@code null} if none was delivered to it. */
+  synchronized Inbox inboxOf(MailFolder folder) {
+    return inboxes.get(folder);
+  }
+
+  /**
+   * The inboxes of the GreenMail instance with copies that were not forgotten yet, also those of
+   * users deleted since.
+   */
+  synchronized List<Inbox> inboxesWithCopies(UserManager userManager) {
+    Set<Inbox> withCopies = inboxesWithCopies.get(userManager);
+    return withCopies == null ? List.of() : new ArrayList<>(withCopies);
+  }
+
+  /** The copies stored in the inbox that were not forgotten yet, by their UID. */
+  synchronized Map<Long, Copy> copiesIn(Inbox inbox) {
+    return new HashMap<>(inbox.copies);
   }
 
   synchronized void forget(MailFolder folder, long uid) {
-    Map<Long, Copy> byUid = copiesByUid.get(folder);
-    if (byUid != null) {
-      byUid.remove(uid);
+    Inbox inbox = inboxes.get(folder);
+    if (inbox != null) {
+      forget(inbox, uid);
     }
+  }
+
+  synchronized void forget(Inbox inbox, long uid) {
+    inbox.copies.remove(uid);
+    inbox.releaseIfEmpty();
   }
 
   private synchronized Transaction transactionOf(
@@ -132,16 +156,26 @@ final class DeliveryRecorder {
     delivering.remove(userManager, transaction);
   }
 
-  private synchronized Copy remember(MailFolder folder, long uid, long transaction) {
+  private synchronized Copy remember(
+      UserManager userManager, MailFolder folder, String address, long uid, long transaction) {
+    Inbox inbox = inboxes.get(folder);
+    if (inbox == null) {
+      Set<Inbox> withCopies =
+          inboxesWithCopies.computeIfAbsent(userManager, key -> new HashSet<>());
+      inbox = new Inbox(folder, address, withCopies);
+      inboxes.put(folder, inbox);
+    }
     Copy copy = new Copy(transaction);
-    copiesByUid.computeIfAbsent(folder, key -> new HashMap<>()).put(uid, copy);
+    inbox.copies.put(uid, copy);
+    inbox.withCopies.add(inbox);
     return copy;
   }
 
   private synchronized void unremember(MailFolder folder, long uid, Copy copy) {
-    Map<Long, Copy> byUid = copiesByUid.get(folder);
-    if (byUid != null) {
-      byUid.remove(uid, copy);
+    Inbox inbox = inboxes.get(folder);
+    if (inbox != null) {
+      inbox.copies.remove(uid, copy);
+      inbox.releaseIfEmpty();
     }
   }
 
@@ -156,6 +190,42 @@ final class DeliveryRecorder {
 
     boolean includes(long transaction) {
       return transaction <= lastTransaction && !unfinished.contains(transaction);
+    }
+  }
+
+  /**
+   * The copies delivered to the inbox of one user. It holds neither the inbox nor GreenMail, so
+   * that they can be let go of.
+   */
+  static final class Inbox {
+    private final WeakReference<MailFolder> folder;
+    private final String address;
+    // The inboxes with copies of its GreenMail instance, which hold it while it has copies.
+    private final Set<Inbox> withCopies;
+    private final Map<Long, Copy> copies = new HashMap<>();
+
+    private Inbox(MailFolder folder, String address, Set<Inbox> withCopies) {
+      this.folder = new WeakReference<>(folder);
+      this.address = address;
+      this.withCopies = withCopies;
+    }
+
+    /**
+     * The inbox, or {@code null} if GreenMail let go of it, as it does when its user is deleted.
+     */
+    MailFolder folder() {
+      return folder.get();
+    }
+
+    /** The address of the user, which is the recipient of the copies. */
+    String address() {
+      return address;
+    }
+
+    private void releaseIfEmpty() {
+      if (copies.isEmpty()) {
+        withCopies.remove(this);
+      }
     }
   }
 
@@ -264,9 +334,13 @@ final class DeliveryRecorder {
         throws Throwable {
       MailFolder inbox = inboxOf(user);
       long uid = uidNext(inbox);
+      String address = addressOf(user);
       // Remembered before the copy is stored, so that a collection never sees it without its
       // transaction.
-      Copy copy = uid >= 0 ? remember(inbox, uid, transaction.id) : null;
+      Copy copy =
+          uid >= 0 && address != null
+              ? remember(userManager, inbox, address, uid, transaction.id)
+              : null;
       Object result;
       recording.set(true);
       try {
@@ -309,6 +383,15 @@ final class DeliveryRecorder {
       try {
         return imapHostManager.getInbox(user);
       } catch (Exception | LinkageError e) {
+        return null;
+      }
+    }
+
+    // Called during GreenMail's delivery, like inboxOf.
+    private String addressOf(GreenMailUser user) {
+      try {
+        return user.getEmail();
+      } catch (RuntimeException | LinkageError e) {
         return null;
       }
     }

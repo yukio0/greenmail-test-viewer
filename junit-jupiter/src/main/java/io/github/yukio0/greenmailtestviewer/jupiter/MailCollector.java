@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -76,23 +77,46 @@ final class MailCollector {
       Managers managers, DeliveryRecorder.Delivered delivered, boolean withDeleted) {
     ImapHostManager imapHostManager = managers.getImapHostManager();
     List<Delivery> deliveries = new ArrayList<>();
+    Set<MailFolder> read = Collections.newSetFromMap(new IdentityHashMap<>());
     for (GreenMailUser user : managers.getUserManager().listUser()) {
       MailFolder inbox = inboxOf(imapHostManager, user);
-      if (inbox == null) {
-        continue;
+      if (inbox != null) {
+        read.add(inbox);
+        readInbox(user.getEmail(), inbox, delivered, withDeleted, deliveries);
       }
-      try {
-        readNewDeliveries(user, inbox, delivered, withDeleted, deliveries);
-      } catch (RuntimeException e) {
-        LOGGER.log(
-            Level.WARNING,
-            "Could not read the emails stored in GreenMail for "
-                + user.getEmail()
-                + ". The emails of the other users are still collected.",
-            e);
+    }
+    // The inbox of a user deleted since a mail was delivered to it is no longer listed, and the
+    // copies in it were deleted with it.
+    for (DeliveryRecorder.Inbox recorded :
+        deliveryRecorder.inboxesWithCopies(managers.getUserManager())) {
+      MailFolder inbox = recorded.folder();
+      if (inbox == null) {
+        Map<Long, Delivery> found = new TreeMap<>();
+        readDeletedCopies(recorded, Set.of(), new HashSet<>(), delivered, withDeleted, found);
+        deliveries.addAll(found.values());
+      } else if (read.add(inbox)) {
+        readInbox(recorded.address(), inbox, delivered, withDeleted, deliveries);
       }
     }
     return deliveries;
+  }
+
+  private void readInbox(
+      String address,
+      MailFolder inbox,
+      DeliveryRecorder.Delivered delivered,
+      boolean withDeleted,
+      List<Delivery> deliveries) {
+    try {
+      readNewDeliveries(address, inbox, delivered, withDeleted, deliveries);
+    } catch (RuntimeException e) {
+      LOGGER.log(
+          Level.WARNING,
+          "Could not read the emails stored in GreenMail for "
+              + address
+              + ". The emails of the other users are still collected.",
+          e);
+    }
   }
 
   private static MailFolder inboxOf(ImapHostManager imapHostManager, GreenMailUser user) {
@@ -105,7 +129,7 @@ final class MailCollector {
   }
 
   private void readNewDeliveries(
-      GreenMailUser user,
+      String address,
       MailFolder inbox,
       DeliveryRecorder.Delivered delivered,
       boolean withDeleted,
@@ -130,12 +154,26 @@ final class MailCollector {
       addDelivery(
           found,
           uid,
-          user,
+          address,
           message.getMimeMessage(),
           receivedDate == null ? 0L : receivedDate.getTime(),
           transaction);
     }
-    // A copy that is no longer in the inbox was deleted, unless it is still being delivered.
+    DeliveryRecorder.Inbox recorded = deliveryRecorder.inboxOf(inbox);
+    if (recorded != null) {
+      readDeletedCopies(recorded, stored, collected, delivered, withDeleted, found);
+    }
+    deliveries.addAll(found.values());
+  }
+
+  // A copy that is no longer in the inbox was deleted, unless it is still being delivered.
+  private void readDeletedCopies(
+      DeliveryRecorder.Inbox inbox,
+      Set<Long> stored,
+      Set<Long> collected,
+      DeliveryRecorder.Delivered delivered,
+      boolean withDeleted,
+      Map<Long, Delivery> found) {
     for (Map.Entry<Long, DeliveryRecorder.Copy> entry :
         deliveryRecorder.copiesIn(inbox).entrySet()) {
       long uid = entry.getKey();
@@ -146,16 +184,15 @@ final class MailCollector {
       deliveryRecorder.forget(inbox, uid);
       MimeMessage message = copy.message();
       if (withDeleted && message != null && collected.add(uid)) {
-        addDelivery(found, uid, user, message, copy.receivedAt(), copy.transaction());
+        addDelivery(found, uid, inbox.address(), message, copy.receivedAt(), copy.transaction());
       }
     }
-    deliveries.addAll(found.values());
   }
 
   private static void addDelivery(
       Map<Long, Delivery> deliveries,
       long uid,
-      GreenMailUser user,
+      String address,
       MimeMessage message,
       long receivedAt,
       Long transaction) {
@@ -164,12 +201,10 @@ final class MailCollector {
       rawMime = rawMime(message);
     } catch (IOException | MessagingException | RuntimeException e) {
       LOGGER.log(
-          Level.WARNING,
-          "Could not read an email stored in GreenMail for " + user.getEmail() + ".",
-          e);
+          Level.WARNING, "Could not read an email stored in GreenMail for " + address + ".", e);
       return;
     }
-    deliveries.put(uid, new Delivery(user.getEmail(), rawMime, receivedAt, transaction));
+    deliveries.put(uid, new Delivery(address, rawMime, receivedAt, transaction));
   }
 
   /**

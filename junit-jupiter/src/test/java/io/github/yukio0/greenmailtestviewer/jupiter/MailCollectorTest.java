@@ -3,9 +3,11 @@ package io.github.yukio0.greenmailtestviewer.jupiter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.icegreen.greenmail.base.GreenMailOperations;
 import com.icegreen.greenmail.imap.ImapHostManager;
+import com.icegreen.greenmail.store.MailFolder;
 import com.icegreen.greenmail.user.GreenMailUser;
 import com.icegreen.greenmail.user.MessageDeliveryHandler;
 import com.icegreen.greenmail.user.UserException;
@@ -14,6 +16,7 @@ import com.icegreen.greenmail.util.GreenMail;
 import com.icegreen.greenmail.util.ServerSetupTest;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.Mails;
 import jakarta.mail.MessagingException;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -202,6 +205,47 @@ class MailCollectorTest {
         .extracting(MailCollectorTest::subject, ReceivedMail::deliveredTo)
         .containsExactly(
             tuple("Shared", List.of("a@example.com", "b@example.com", "c@example.com")));
+  }
+
+  @Test
+  void collectsTheMailsOfAUserDeletedBeforeTheCollection() throws Exception {
+    MailCollector collector = new MailCollector();
+    collector.startRecording(greenMail);
+    Mails.sendToSeveral(greenMail, "Shared", "a@example.com", "b@example.com", "c@example.com");
+    Mails.sendTo(greenMail, "Only to b", "b@example.com");
+    UserManager userManager = greenMail.getUserManager();
+    userManager.deleteUser(userManager.getUserByEmail("b@example.com"));
+    // GreenMail creates the user again for this mail.
+    Mails.sendTo(greenMail, "To b again", "b@example.com");
+
+    assertThat(collector.collectNew(greenMail))
+        .extracting(MailCollectorTest::subject, ReceivedMail::deliveredTo)
+        .containsExactlyInAnyOrder(
+            tuple("Shared", List.of("a@example.com", "b@example.com", "c@example.com")),
+            tuple("Only to b", List.of("b@example.com")),
+            tuple("To b again", List.of("b@example.com")));
+    assertThat(collector.collectNew(greenMail)).isEmpty();
+  }
+
+  @Test
+  void collectsTheMailsOfADeletedUserAfterItsInboxIsGarbageCollected() throws Exception {
+    MailCollector collector = new MailCollector();
+    collector.startRecording(greenMail);
+    Mails.sendTo(greenMail, "To the deleted user", "gone@example.com");
+    UserManager userManager = greenMail.getUserManager();
+    GreenMailUser gone = userManager.getUserByEmail("gone@example.com");
+    WeakReference<MailFolder> inbox =
+        new WeakReference<>(greenMail.getManagers().getImapHostManager().getInbox(gone));
+    userManager.deleteUser(gone);
+    for (int i = 0; i < 10 && inbox.get() != null; i++) {
+      System.gc();
+      Thread.sleep(10);
+    }
+    assumeTrue(inbox.get() == null, "The inbox of the deleted user was not garbage collected");
+
+    assertThat(collector.collectNew(greenMail))
+        .extracting(MailCollectorTest::subject, ReceivedMail::deliveredTo)
+        .containsExactly(tuple("To the deleted user", List.of("gone@example.com")));
   }
 
   @Test

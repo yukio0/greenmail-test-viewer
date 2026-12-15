@@ -24,6 +24,15 @@ public final class Mails {
         "to@example.com", "from@example.com", subject, "Body of " + subject, server);
   }
 
+  public static void sendTo(GreenMailOperations greenMail, String subject, String to) {
+    GreenMailUtil.sendTextEmail(
+        to,
+        "from@example.com",
+        subject,
+        "Body of " + subject,
+        greenMail.getSmtp().getServerSetup());
+  }
+
   public static void sendToSeveral(
       GreenMailOperations greenMail, String subject, String to, String cc, String bcc)
       throws MessagingException {

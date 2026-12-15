@@ -8,9 +8,11 @@ import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.SelectOption;
 import io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.RunFiles;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -119,6 +121,25 @@ class DiffScreenTest extends ScreenTestBase {
     assertThat(runSelect().locator("optgroup")).hasCount(2);
     assertThat(runSelect().locator("optgroup").nth(1)).hasAttribute("label", "Later runs");
     assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+  }
+
+  @Test
+  void theMailComparedWithIsLoadedAgainWhenItsFileWasReplaced() throws IOException {
+    RunFiles first = welcomeRun("run1", "10", "1111");
+    welcomeRun("run2", "11", "2222");
+    open();
+    card("Welcome aboard").click();
+    tab("Diff").click();
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("1111");
+
+    Files.write(first.directory().resolve("messages/000001.eml"), welcomeMail("10", "11112"));
+    output
+        .run("run3", "2026-11-01T12:00:00.000Z")
+        .outsideClassMail("Nightly report", "2026-11-01T12:00:01.000Z");
+    readRecordsAgain();
+
+    assertThat(section("Text").locator(".diff-line.removed mark")).hasText("11112");
+    assertThat(section("Text").locator(".diff-line.added mark")).hasText("2222");
   }
 
   @Test
@@ -493,16 +514,16 @@ class DiffScreenTest extends ScreenTestBase {
     welcomeRun(name, hour, welcomeMail(hour, lines));
   }
 
-  private void welcomeRun(String name, String hour, String code) {
-    welcomeRun(name, hour, welcomeMail(hour, code));
+  private RunFiles welcomeRun(String name, String hour, String code) {
+    return welcomeRun(name, hour, welcomeMail(hour, code));
   }
 
-  private void welcomeRun(String name, String hour, byte[] mail) {
+  private RunFiles welcomeRun(String name, String hour, byte[] mail) {
     String time = "2026-11-01T" + hour + ":00";
     RunFiles run = output.run(name, time + ":00.000Z");
     run.testMail(SIGNUP, "sendsWelcome", mail, time + ":01.000Z");
     run.test(SIGNUP, "sendsWelcome", "passed", time + ":02.000Z");
-    run.finish(time + ":03.000Z");
+    return run.finish(time + ":03.000Z");
   }
 
   private static byte[] welcomeMail(String hour, String code) {

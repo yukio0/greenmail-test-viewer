@@ -590,12 +590,22 @@ async function loadDiff(force = false) {
   if (!isLatest()) {
     return;
   }
+  // The mail compared with is loaded again only if its file was replaced, as the selected mail.
+  const loadedId = state.diff.other.status === "loaded" ? state.diff.otherId : null;
+  const loadedRecord = loadedId == null ? null : await loadRecord(loadedId);
+  if (!isLatest()) {
+    return;
+  }
   const previous = state.diff;
   const [runId, otherId] = chooseCompared(counterparts, previous);
-  // A mail never changes, so one that was loaded is kept.
-  const keepOther =
+  const sameOther =
     otherId === previous.otherId &&
     (previous.other.status === "loaded" || previous.other.status === "gone");
+  // Until a replaced mail is loaded again, the comparison with it stays.
+  const keepOther =
+    sameOther &&
+    (previous.other.status === "gone" ||
+      (otherId === loadedId && loadedRecord?.fileVersion === previous.other.message.fileVersion));
   state.diff = {
     messageId: id,
     status: "loaded",
@@ -605,11 +615,11 @@ async function loadDiff(force = false) {
     retry: false,
     runId,
     otherId,
-    other: keepOther ? previous.other : { status: otherId == null ? "none" : "loading" },
+    other: sameOther ? previous.other : { status: otherId == null ? "none" : "loading" },
   };
   saveUrl(false);
   const unchanged =
-    keepOther &&
+    sameOther &&
     previous.status === "loaded" &&
     previous.runId === runId &&
     JSON.stringify([previous.counterparts.runs, previous.counterparts.comparable]) ===

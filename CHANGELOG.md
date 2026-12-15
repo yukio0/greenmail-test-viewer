@@ -9,6 +9,9 @@ The notable changes in each version of GreenMail Test Viewer.
 - Records the emails that a `@BeforeAll` or `@BeforeEach` method deletes from GreenMail, for
   example with `purgeEmailFromAllMailboxes()`, also when `GreenMailExtension` starts GreenMail.
   Before, these emails were lost.
+- Records the emails that a `@BeforeAll` method receives also when no test of the class runs, such
+  as when all of them are disabled, and GreenMail is stopped after the class. Before, these emails
+  were lost.
 - The link logged for a failed test opens the run in which the test failed, also after the tests
   ran again, in a viewer of this version or later. Before, it opened the latest result of the
   test, which could be from a later run where the test passed.

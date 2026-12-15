@@ -6,6 +6,7 @@ import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.yukio0.greenmailtestviewer.jupiter.RecordedRun.RecordedMail;
+import io.github.yukio0.greenmailtestviewer.jupiter.samples.AllDisabledPerClassSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.CustomDeliverySample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.DisabledFirstSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.InheritedAnnotationSample;
@@ -111,6 +112,14 @@ class GreenMailTestViewerExtensionTest {
       RecordedMail staticGreenMail = run.mail("static before all");
       assertThat(staticGreenMail.phase()).isEqualTo("outsideTest");
       assertThat(staticGreenMail.testClass()).isEqualTo(StaticGreenMailSample.class.getName());
+    }
+
+    @Test
+    void mailsSentInBeforeAllAreRecordedWhenNoTestRuns() throws IOException {
+      RecordedRun run = runSamples(AllDisabledPerClassSample.class);
+
+      assertThat(run.mail("before all without tests").phase()).isEqualTo("outsideTest");
+      assertThat(run.test("disabled").path("result").asText()).isEqualTo("disabled");
     }
 
     @Test

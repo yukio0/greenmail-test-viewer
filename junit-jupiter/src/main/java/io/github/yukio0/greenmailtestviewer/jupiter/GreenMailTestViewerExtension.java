@@ -89,7 +89,14 @@ public final class GreenMailTestViewerExtension
     // recorded too.
     Recording.record(
         extensionContext, () -> MailOwnership.startRecording(classGreenMails(extensionContext)));
-    invocation.proceed();
+    try {
+      invocation.proceed();
+    } finally {
+      // Collects before other extensions stop GreenMail in their afterAll, which discards its
+      // mails. Otherwise they would be collected only before the first test, and lost when no test
+      // runs, such as when all tests are disabled.
+      Recording.record(extensionContext, () -> collectOutsideTests(extensionContext));
+    }
   }
 
   @Override

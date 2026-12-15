@@ -145,31 +145,36 @@ final class MimeMessageParser {
     int root = related ? rootIndex(parts, rootContentId) : -1;
     FoundBodies bodies = state.takeBodies();
     List<FoundBodies> found = new ArrayList<>();
+    boolean[] mails = new boolean[parts.size()];
     for (int i = 0; i < parts.size(); i++) {
       children.add(collectPart(parts.get(i), state, paths.get(i), i == root));
       found.add(state.takeBodies());
+      mails[i] = matchesMimeType(parts.get(i), "message/rfc822");
     }
     if (root >= 0) {
       bodies.fillFrom(found.get(root));
     }
+    // A mail in it, such as a forwarded one, has bodies of its own, which are taken only for the
+    // bodies that the other parts do not have.
     if (joinsTexts) {
-      // A mail in it has a text of its own, which is the text body only when there is no other.
       for (int i = 0; i < found.size(); i++) {
-        if (!matchesMimeType(parts.get(i), "message/rfc822")) {
+        if (!mails[i]) {
           bodies.textBody = joinLines(bodies.textBody, found.get(i).textBody);
           found.get(i).textBody = null;
         }
       }
     }
-    for (int i = 0; i < found.size(); i++) {
-      if (i == root) {
-        continue;
+    for (boolean ofMails : new boolean[] {false, true}) {
+      for (int i = 0; i < found.size(); i++) {
+        if (i == root || mails[i] != ofMails) {
+          continue;
+        }
+        FoundBodies other = found.get(i);
+        if (related) {
+          other.otherTextBody = null;
+        }
+        bodies.fillFrom(other);
       }
-      FoundBodies other = found.get(i);
-      if (related) {
-        other.otherTextBody = null;
-      }
-      bodies.fillFrom(other);
     }
     state.bodies = bodies;
     return children;

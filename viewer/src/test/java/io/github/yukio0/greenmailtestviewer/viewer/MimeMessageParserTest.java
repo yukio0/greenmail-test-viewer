@@ -290,6 +290,24 @@ class MimeMessageParserTest {
   }
 
   @Test
+  void joinsTheOtherTextTypesWithThePlainTextsInAMixedMail() throws MessagingException {
+    // As a mailing list adds its footer to a mail written in Markdown.
+    MimeMessage message =
+        rawMessage(
+            "Content-Type: multipart/mixed; boundary=\"mixed\"\r\n\r\n"
+                + "--mixed\r\n"
+                + "Content-Type: text/markdown; charset=UTF-8\r\n\r\n"
+                + "# Hello\r\n"
+                + "--mixed\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+                + "To unsubscribe, reply.\r\n"
+                + "--mixed--\r\n");
+
+    assertThat(parser.parse(message).textBody()).isEqualTo("# Hello\nTo unsubscribe, reply.");
+    assertThat(parser.parseBodies(message).textBody()).isEqualTo("# Hello\nTo unsubscribe, reply.");
+  }
+
+  @Test
   void prefersPlainTextToOtherTextTypes() throws MessagingException {
     MimeMessage message =
         rawMessage(

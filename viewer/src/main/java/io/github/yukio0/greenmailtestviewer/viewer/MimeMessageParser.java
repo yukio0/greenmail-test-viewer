@@ -157,10 +157,15 @@ final class MimeMessageParser {
     // A mail in it, such as a forwarded one, has bodies of its own, which are taken only for the
     // bodies that the other parts do not have.
     if (joinsTexts) {
+      // Each other part shows its plain text, or else its text of another type, such as
+      // text/markdown, which is shown as plain text too (RFC 2046).
       for (int i = 0; i < found.size(); i++) {
+        FoundBodies part = found.get(i);
         if (!mails[i]) {
-          bodies.textBody = joinLines(bodies.textBody, found.get(i).textBody);
-          found.get(i).textBody = null;
+          String text = part.textBody != null ? part.textBody : part.otherTextBody;
+          bodies.textBody = joinLines(bodies.textBody, text);
+          part.textBody = null;
+          part.otherTextBody = null;
         }
       }
     }

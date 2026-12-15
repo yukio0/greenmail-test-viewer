@@ -28,6 +28,32 @@ class FailureLinkScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void opensTheRunInWhichTheTestFailedWhenTheRunCouldNotBeLoadedAtFirst() {
+    writeRuns("failed", "passed");
+    open();
+    // The tree of the run cannot be loaded once, as while the viewer restarts.
+    boolean[] failed = {false};
+    page.route(
+        url -> url.contains("/api/tree?") && url.contains("run="),
+        route -> {
+          if (failed[0]) {
+            route.resume();
+          } else {
+            failed[0] = true;
+            route.abort();
+          }
+        });
+    page.navigate(page.url() + linkFragment("run1"));
+
+    assertThat(page.locator("#run-select")).hasValue(Pattern.compile("\\.run1$"));
+    assertThat(listTitle()).hasText("sendsWelcome()");
+    assertThat(cards()).hasCount(1);
+    assertThat(cards()).containsText("Welcome, first try");
+    assertThat(page).not().hasURL(Pattern.compile("runName="));
+    forgetFailedRequests();
+  }
+
+  @Test
   void keepsTheLatestResultOfEachTestWhenTheTestFailedInTheLatestRun() {
     writeRuns("passed", "failed");
     openLink("run2");
@@ -139,13 +165,14 @@ class FailureLinkScreenTest extends ScreenTestBase {
   }
 
   private void openLink(String runName) {
+    open(1440, 900, linkFragment(runName));
+  }
+
+  private static String linkFragment(String runName) {
     String test = RecordFiles.methodId(SIGNUP, "sendsWelcome");
-    open(
-        1440,
-        900,
-        "#test="
-            + URLEncoder.encode(test, StandardCharsets.UTF_8)
-            + "&runName="
-            + URLEncoder.encode(runName, StandardCharsets.UTF_8));
+    return "#test="
+        + URLEncoder.encode(test, StandardCharsets.UTF_8)
+        + "&runName="
+        + URLEncoder.encode(runName, StandardCharsets.UTF_8);
   }
 }

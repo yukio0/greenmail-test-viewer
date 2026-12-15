@@ -189,6 +189,10 @@ async function refreshFor(isLatest) {
     }
     state.run = shown.run;
   }
+  // Only now, so that a refresh that fails or is replaced while loading the run tries again.
+  if (link != null) {
+    state.pendingTestRun = null;
+  }
   state.tree = shown.tree;
   resolveSelection(link?.source ?? null);
   drawRuns();
@@ -226,7 +230,6 @@ function runOfLink(tree) {
     const module = modules.find((found) => found.id === result.source);
     const run = module?.runs.find((found) => found.name === name);
     if (run != null) {
-      state.pendingTestRun = null;
       return { source: result.source, run: run.id === result.runId ? null : run.id };
     }
   }
@@ -235,7 +238,6 @@ function runOfLink(tree) {
   for (const module of modules) {
     const run = module.runs.find((found) => found.name === name);
     if (run != null) {
-      state.pendingTestRun = null;
       return { source: module.id, run: run.id };
     }
   }

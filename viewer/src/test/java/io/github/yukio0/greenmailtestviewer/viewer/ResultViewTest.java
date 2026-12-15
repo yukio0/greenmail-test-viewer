@@ -505,6 +505,32 @@ class ResultViewTest {
   }
 
   @Test
+  void aSelectedRunWithAFailedClassSetupShowsOnlyTheTestsKnownByThen() {
+    RecordFiles output = output("app");
+    RunFiles first = output.run("run1", "2026-11-01T10:00:00.000Z");
+    first.test(SIGNUP, "sendsWelcome", "passed", "2026-11-01T10:00:01.000Z");
+    first.finish("2026-11-01T10:00:02.000Z");
+    RunFiles second = output.run("run2", "2026-11-01T11:00:00.000Z");
+    second.classFailure(SIGNUP, classId(SIGNUP), "beforeAll", "2026-11-01T11:00:01.000Z");
+    second.finish("2026-11-01T11:00:02.000Z");
+    RunFiles third = output.run("run3", "2026-11-01T12:00:00.000Z");
+    third.test(SIGNUP, "sendsWelcome", "passed", "2026-11-01T12:00:01.000Z");
+    third.test(SIGNUP, "sendsReminder", "passed", "2026-11-01T12:00:02.000Z");
+    third.finish("2026-11-01T12:00:03.000Z");
+
+    Source source = source();
+    Run failed = run(source, "run2");
+    ResultView view = ResultView.ofRun(source, failed);
+
+    assertThat(classNode(view, SIGNUP).tests())
+        .extracting(TestNode::testMethod)
+        .containsExactly("sendsWelcome");
+    assertThat(view.modules().get(0).failureCount()).isEqualTo(1);
+    assertThat(ResultView.ofEachRun(source).get(failed).modules().get(0).failureCount())
+        .isEqualTo(1);
+  }
+
+  @Test
   void theSameTestInTwoModulesIsNotMixedUp() {
     RunFiles web = output("web").run("run1", "2026-11-01T10:00:00.000Z");
     web.testMail(SIGNUP, "sendsWelcome", "Web welcome", "2026-11-01T10:00:01.000Z");

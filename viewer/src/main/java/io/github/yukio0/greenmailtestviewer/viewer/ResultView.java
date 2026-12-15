@@ -55,44 +55,57 @@ final class ResultView {
   static ResultView latest(List<Source> sources) {
     List<ModuleNode> modules = new ArrayList<>();
     for (Source source : sources) {
-      modules.add(new ModuleBuilder(source, source.runs(), true, knownTests(source)).build());
+      Map<String, TestRef> knownTests = new LinkedHashMap<>();
+      for (Run run : source.runs()) {
+        addTests(run, knownTests);
+      }
+      modules.add(new ModuleBuilder(source, source.runs(), true, knownTests).build());
     }
     return new ResultView(null, modules);
   }
 
+  /**
+   * A run whose class setup failed shows the tests of the class known by then, from it and the runs
+   * before it, so that the tests added later do not change it.
+   */
   static ResultView ofRun(Source source, Run run) {
-    return ofRun(source, run, knownTests(source));
+    Map<String, TestRef> knownTests = new LinkedHashMap<>();
+    for (Run known : source.runs()) {
+      addTests(known, knownTests);
+      if (known == run) {
+        break;
+      }
+    }
+    return ofRun(source, run, knownTests);
   }
 
   static Map<Run, ResultView> ofEachRun(Source source) {
-    Map<String, TestRef> knownTests = knownTests(source);
+    Map<String, TestRef> knownTests = new LinkedHashMap<>();
     Map<Run, ResultView> views = new LinkedHashMap<>();
     for (Run run : source.runs()) {
+      addTests(run, knownTests);
       views.put(run, ofRun(source, run, knownTests));
     }
     return views;
   }
 
+  // Built at once, so that the known tests may change afterwards.
   private static ResultView ofRun(Source source, Run run, Map<String, TestRef> knownTests) {
     return new ResultView(
         run, List.of(new ModuleBuilder(source, List.of(run), false, knownTests).build()));
   }
 
-  private static Map<String, TestRef> knownTests(Source source) {
-    Map<String, TestRef> knownTests = new LinkedHashMap<>();
-    for (Run run : source.runs()) {
-      for (TestRecord record : run.tests()) {
-        if (record.isMethod() && record.uniqueId() != null) {
-          knownTests.put(record.uniqueId(), record.test());
-        }
-      }
-      for (MailRecord mail : run.mails()) {
-        if (isTestMail(mail)) {
-          knownTests.put(mail.test().uniqueId(), mail.test());
-        }
+  private static void addTests(Run run, Map<String, TestRef> knownTests) {
+    for (TestRecord record : run.tests()) {
+      if (record.isMethod() && record.uniqueId() != null) {
+        knownTests.put(record.uniqueId(), record.test());
       }
     }
-    return knownTests;
+    for (MailRecord mail : run.mails()) {
+      if (isTestMail(mail)) {
+        knownTests.put(mail.test().uniqueId(), mail.test());
+      }
+    }
   }
 
   Run selectedRun() {

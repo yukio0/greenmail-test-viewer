@@ -276,26 +276,35 @@ function htmlLines(html) {
 }
 
 // The exact size and the start of the SHA-256 of the content, so that a change of one byte, or of
-// the content alone, is a changed line.
+// the content alone, is a changed line. Then how many images of the HTML body were found, as an
+// image is no longer shown when its Content-ID changes. Not the Content-IDs, which some libraries
+// make up anew for each mail.
 function attachments(message) {
-  if (message.attachments.length === 0) {
-    return null;
+  const lines = message.attachments.map(attachmentLine);
+  const images = message.cidImages;
+  const missing = images.missingContentIds.length;
+  const notShown = images.notShownImages.length;
+  if (images.resolvedCount + missing + notShown > 0) {
+    lines.push(
+      `HTML inline images: ${images.resolvedCount} resolved, ${missing} missing, ` +
+        `${notShown} not shown`,
+    );
   }
-  return message.attachments
-    .map((attachment) =>
-      [
-        attachment.fileName ?? "(unnamed)",
-        attachment.contentType.split(";")[0].trim(),
-        exactSize(attachment.size),
-        attachment.decodeError != null
-          ? "could not be decoded"
-          : `SHA-256 ${attachment.sha256.slice(0, HASH_LENGTH)}`,
-        attachment.inlineImage ? "inline image" : null,
-      ]
-        .filter((part) => part != null)
-        .join(" \u00b7 "),
-    )
-    .join("\n");
+  return lines.length === 0 ? null : lines.join("\n");
+}
+
+function attachmentLine(attachment) {
+  return [
+    attachment.fileName ?? "(unnamed)",
+    attachment.contentType.split(";")[0].trim(),
+    exactSize(attachment.size),
+    attachment.decodeError != null
+      ? "could not be decoded"
+      : `SHA-256 ${attachment.sha256.slice(0, HASH_LENGTH)}`,
+    attachment.inlineImage ? "inline image" : null,
+  ]
+    .filter((part) => part != null)
+    .join(" \u00b7 ");
 }
 
 function exactSize(size) {

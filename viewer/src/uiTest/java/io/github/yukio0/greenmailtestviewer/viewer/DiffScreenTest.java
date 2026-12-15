@@ -503,6 +503,51 @@ class DiffScreenTest extends ScreenTestBase {
             Pattern.compile("report\\.csv · text/csv · 1,024 bytes · SHA-256 49abd65bbf7f7e40$"));
   }
 
+  @Test
+  void showsAnInlineImageThatTheHtmlNoLongerFinds() {
+    welcomeRun("run1", "10", logoMail("10", "logo@example.com"));
+    // Another Content-ID, which the HTML does not use.
+    welcomeRun("run2", "11", logoMail("11", "logo-2@example.com"));
+    open();
+    card("Logo").click();
+    tab("Diff").click();
+
+    assertThat(section("Attachments")).hasAttribute("open", "");
+    assertThat(section("Attachments").locator(".diff-line.removed"))
+        .hasText(Pattern.compile("HTML inline images: 1 resolved, 0 missing, 0 not shown$"));
+    assertThat(section("Attachments").locator(".diff-line.added"))
+        .hasText(Pattern.compile("HTML inline images: 0 resolved, 1 missing, 0 not shown$"));
+    // The HTML preview of the mail cannot load the missing image.
+    forgetErrors("cid:logo@example.com");
+  }
+
+  private static byte[] logoMail(String hour, String contentId) {
+    return String.join(
+            "\r\n",
+            "From: sender@example.com",
+            "To: receiver@example.com",
+            "Subject: Logo",
+            "Date: Sun, 1 Nov 2026 " + hour + ":00:01 +0000",
+            "Message-ID: <" + hour + "@example.com>",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/related; boundary=\"part\"",
+            "",
+            "--part",
+            "Content-Type: text/html; charset=UTF-8",
+            "",
+            "<p>Hello</p><img src=\"cid:logo@example.com\" alt=\"Logo\">",
+            "--part",
+            "Content-Type: image/png; name=\"logo.png\"",
+            "Content-Disposition: inline; filename=\"logo.png\"",
+            "Content-ID: <" + contentId + ">",
+            "Content-Transfer-Encoding: base64",
+            "",
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAA",
+            "--part--",
+            "")
+        .getBytes(StandardCharsets.UTF_8);
+  }
+
   private static byte[] reportMail(String hour, String report) {
     return String.join(
             "\r\n",

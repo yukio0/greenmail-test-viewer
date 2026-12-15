@@ -124,6 +124,30 @@ class DiffScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void showsWhoTheMailWasDeliveredTo() {
+    // A Bcc address is not in the headers of the mail that GreenMail receives.
+    welcomeRun("run1", "10", "1111");
+    RunFiles second = output.run("run2", "2026-11-01T11:00:00.000Z");
+    second.testMail(
+        SIGNUP,
+        "sendsWelcome",
+        welcomeMail("11", "1111"),
+        "2026-11-01T11:00:01.000Z",
+        List.of("audit@example.com", "receiver@example.com"));
+    second.test(SIGNUP, "sendsWelcome", "passed", "2026-11-01T11:00:02.000Z");
+    second.finish("2026-11-01T11:00:03.000Z");
+    open();
+    card("Welcome aboard").click();
+    tab("Diff").click();
+
+    assertThat(section("Summary")).hasAttribute("open", "");
+    assertThat(section("Summary").locator(".diff-line.removed"))
+        .hasText(Pattern.compile("Delivered to: receiver@example\\.com$"));
+    assertThat(section("Summary").locator(".diff-line.added"))
+        .hasText(Pattern.compile("Delivered to: audit@example\\.com, receiver@example\\.com$"));
+  }
+
+  @Test
   void theMailComparedWithIsLoadedAgainWhenItsFileWasReplaced() throws IOException {
     RunFiles first = welcomeRun("run1", "10", "1111");
     welcomeRun("run2", "11", "2222");

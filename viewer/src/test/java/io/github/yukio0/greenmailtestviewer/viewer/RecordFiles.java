@@ -236,11 +236,17 @@ final class RecordFiles {
     }
 
     String testMail(String testClass, String method, byte[] eml, String capturedAt) {
+      return testMail(testClass, method, eml, capturedAt, List.of("receiver@example.com"));
+    }
+
+    String testMail(
+        String testClass, String method, byte[] eml, String capturedAt, List<String> deliveredTo) {
       Map<String, Object> json = mailJson("test", capturedAt);
       json.put("testClass", testClass);
       json.put("testMethod", method);
       json.put("displayName", method + "()");
       json.put("uniqueId", methodId(testClass, method));
+      json.put("deliveredTo", deliveredTo);
       return mail(json, eml);
     }
 

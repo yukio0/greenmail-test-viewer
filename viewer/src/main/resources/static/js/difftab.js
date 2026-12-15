@@ -255,6 +255,8 @@ function compare(title, before, after, what) {
   return { title, lines, note, ...countChanges(lines) };
 }
 
+// Who the mail was delivered to tells also the Bcc addresses, which the mail that GreenMail
+// receives does not have.
 function summary(message) {
   return [
     `Subject: ${message.subject ?? "(no subject)"}`,
@@ -263,6 +265,7 @@ function summary(message) {
     `Cc: ${formatRecipients(message.cc)}`,
     `Bcc: ${formatRecipients(message.bcc)}`,
     `Reply-To: ${formatRecipients(message.replyTo)}`,
+    `Delivered to: ${formatRecipients(message.deliveredTo)}`,
   ].join("\n");
 }
 

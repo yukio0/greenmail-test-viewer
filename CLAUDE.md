@@ -61,3 +61,8 @@ After changing source files, format them, and keep lines within 100 columns, com
   `docker compose run --rm -T prettier`. It runs Prettier with the options in `.prettierrc.yaml`.
   `docker compose run --rm -T prettier --check` only lists the files that it would change, as CI
   does. Gradle does not format or check these files. `-T` is needed when there is no terminal.
+
+## README
+
+`README.md` (English) and `README-ja.md` (Japanese) have the same content. When you change one,
+make the same change to the other in the same commit.

@@ -57,6 +57,32 @@ class FailureLinkScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void opensTheRunOfAFailedTestFactoryAfterItsDynamicTestsRanAgain() {
+    // The latest results no longer show the factory, which ran again without a record.
+    String factory = RecordFiles.classId(SIGNUP) + "/[test-factory:signups()]";
+    RunFiles first = output.run("run1", "2026-11-01T09:00:00.000Z");
+    first.testWithId(factory, SIGNUP, "signups", "failed", "2026-11-01T09:00:01.000Z");
+    first.finish("2026-11-01T09:00:02.000Z");
+    RunFiles second = output.run("run2", "2026-11-01T10:00:00.000Z");
+    second.testWithId(
+        factory + "/[dynamic-test:#1]",
+        SIGNUP,
+        "signups",
+        "alice",
+        "passed",
+        "2026-11-01T10:00:01.000Z");
+    second.finish("2026-11-01T10:00:02.000Z");
+    open(
+        1440, 900, "#test=" + URLEncoder.encode(factory, StandardCharsets.UTF_8) + "&runName=run1");
+
+    assertThat(page.locator("#run-select")).hasValue(Pattern.compile("\\.run1$"));
+    assertThat(listTitle()).hasText("signups()");
+    assertThat(treeItem("signups()")).hasAttribute("aria-selected", "true");
+    assertThat(page).not().hasURL(Pattern.compile("runName="));
+    assertThat(page).not().hasURL(Pattern.compile("test="));
+  }
+
+  @Test
   void opensTheLatestResultWhenTheRunIsNoLongerKept() {
     writeRuns("failed", "passed");
     openLink("20261101-080000-1234-0a1b2c3d");

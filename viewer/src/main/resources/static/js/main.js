@@ -221,12 +221,22 @@ function runOfLink(tree) {
   if (state.pendingTest == null || name == null || state.run !== "") {
     return null;
   }
+  const modules = state.runs?.modules ?? [];
   for (const result of testResults(tree, state.pendingTest)) {
-    const module = (state.runs?.modules ?? []).find((found) => found.id === result.source);
+    const module = modules.find((found) => found.id === result.source);
     const run = module?.runs.find((found) => found.name === name);
     if (run != null) {
       state.pendingTestRun = null;
       return { source: result.source, run: run.id === result.runId ? null : run.id };
+    }
+  }
+  // A test that the latest results no longer show, such as a @TestFactory whose dynamic tests ran
+  // again, is shown in the run.
+  for (const module of modules) {
+    const run = module.runs.find((found) => found.name === name);
+    if (run != null) {
+      state.pendingTestRun = null;
+      return { source: module.id, run: run.id };
     }
   }
   return null;

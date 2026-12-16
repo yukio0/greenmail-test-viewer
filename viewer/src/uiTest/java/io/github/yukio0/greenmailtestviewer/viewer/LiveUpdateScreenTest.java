@@ -163,6 +163,26 @@ class LiveUpdateScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void theReadProblemsCloseWithTheLastProblem() throws IOException {
+    RunFiles run = writeRun();
+    Path broken = run.directory().resolve("tests/000098.json");
+    Files.writeString(broken, "{ not json");
+    open();
+    page.locator("#problems-button").click();
+    assertThat(page.locator("#problems-panel")).isVisible();
+
+    Files.delete(broken);
+    readRecordsAgain();
+    assertThat(page.locator("#problems-button")).isHidden();
+    Files.writeString(broken, "{ not json");
+    readRecordsAgain();
+
+    assertThat(page.locator("#problems-button")).isVisible();
+    assertThat(page.locator("#problems-button")).hasAttribute("aria-expanded", "false");
+    assertThat(page.locator("#problems-panel")).isHidden();
+  }
+
+  @Test
   void theCloseButtonOfTheRunInformationKeepsTheFocusWhenANewRunIsShown() {
     writeRun();
     open();

@@ -28,7 +28,11 @@ export function setUpSidePanels(elements, view) {
   function drawProblems() {
     const { problems } = view();
     const { count, messages } = problems;
-    const open = panels.problems.open && count > 0;
+    // The panel closes with its last problem, so that later problems do not open it by themselves.
+    if (count === 0) {
+      panels.problems.open = false;
+    }
+    const open = panels.problems.open;
     const active = document.activeElement;
     const focused = elements.problemsButton === active || elements.problemsPanel.contains(active);
     elements.problemsButton.hidden = count === 0;

@@ -973,6 +973,10 @@ class ApiTest {
     assertThat(earlier.path("messages"))
         .extracting(message -> message.path("subject").asText())
         .containsExactly("Setup");
+    assertThat(json("/api/messages/" + setup).path("comparableRunCount").asInt()).isEqualTo(1);
+    String other = messageIn("run3", "Other setup").path("id").asText();
+    assertThat(json("/api/messages/" + other + "/record").path("comparableRunCount").asInt())
+        .isZero();
   }
 
   @Test

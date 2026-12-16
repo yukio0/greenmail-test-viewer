@@ -31,23 +31,22 @@ final class Counterparts {
   }
 
   static boolean isComparable(MailRecord mail) {
-    return key(mail) != null;
+    return mail.isTestMail() || mail.isOutsideTestMail();
   }
 
   static Counterparts of(Source source, Run runOfMail, MailRecord mail) {
-    String key = key(mail);
     List<Run> all = source.runs();
     int own = all.indexOf(runOfMail);
     List<RunMails> runs = new ArrayList<>();
     RunMails before = null;
     RunMails after = null;
-    if (key != null) {
-      int position = sameKey(runOfMail, key).indexOf(mail);
+    if (isComparable(mail)) {
+      int position = inCaptureOrder(runOfMail, mail).indexOf(mail);
       for (int i = all.size() - 1; i >= 0; i--) {
         if (i == own) {
           continue;
         }
-        List<MailRecord> mails = sameKey(all.get(i), key);
+        List<MailRecord> mails = inCaptureOrder(all.get(i), mail);
         if (mails.isEmpty()) {
           continue;
         }
@@ -65,13 +64,9 @@ final class Counterparts {
 
   /** How many other runs have a mail to compare with. */
   static int runCount(Source source, Run runOfMail, MailRecord mail) {
-    String key = key(mail);
-    if (key == null) {
-      return 0;
-    }
     int count = 0;
     for (Run run : source.runs()) {
-      if (run != runOfMail && hasKey(run, key)) {
+      if (run != runOfMail && !ResultView.comparableMails(run, mail).isEmpty()) {
         count++;
       }
     }
@@ -91,35 +86,12 @@ final class Counterparts {
     return suggested;
   }
 
-  private static String key(MailRecord mail) {
-    if (mail.isTestMail()) {
-      return "test:" + mail.test().uniqueId();
-    }
-    if (mail.isOutsideTestMail()) {
-      return "outsideTest:" + mail.test().uniqueId();
-    }
-    return null;
-  }
-
-  private static boolean hasKey(Run run, String key) {
-    for (MailRecord mail : run.mails()) {
-      if (key.equals(key(mail))) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  // In the order in which they were captured, as the list shows them.
-  private static List<MailRecord> sameKey(Run run, String key) {
-    List<MailRecord> mails = new ArrayList<>();
-    for (MailRecord mail : run.mails()) {
-      if (key.equals(key(mail))) {
-        mails.add(mail);
-      }
-    }
+  // The mails of the run that the mail is compared with, in the order in which they were
+  // captured, as the list shows them.
+  private static List<MailRecord> inCaptureOrder(Run run, MailRecord mail) {
+    List<MailRecord> mails = new ArrayList<>(ResultView.comparableMails(run, mail));
     mails.sort(
-        Comparator.comparing((MailRecord mail) -> mail.capturedAtOrStartOf(run))
+        Comparator.comparing((MailRecord other) -> other.capturedAtOrStartOf(run))
             .thenComparing(MailRecord::id));
     return mails;
   }

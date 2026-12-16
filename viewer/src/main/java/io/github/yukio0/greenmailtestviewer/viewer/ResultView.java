@@ -421,6 +421,23 @@ final class ResultView {
         setupFailure.isAborted() ? "aborted" : RESULT_CLASS_SETUP_FAILED, setupFailure.error());
   }
 
+  /**
+   * The mails of a run that a mail is compared with: those that its test sent, or for a mail sent
+   * outside the tests of a class, those that the class sent outside its tests. In the order of the
+   * records of the run. Empty for other mails.
+   */
+  static List<MailRecord> comparableMails(Run run, MailRecord mail) {
+    Map<String, List<MailRecord>> mails;
+    if (mail.isTestMail()) {
+      mails = index(run).testMails;
+    } else if (mail.isOutsideTestMail()) {
+      mails = index(run).outsideTestMails;
+    } else {
+      return List.of();
+    }
+    return Collections.unmodifiableList(mails.getOrDefault(mail.test().uniqueId(), List.of()));
+  }
+
   private static TestRecord setupFailure(RunIndex index, String uniqueId) {
     TestRecord setupFailure = null;
     for (TestRecord record : index.setupFailures) {

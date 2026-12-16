@@ -27,6 +27,10 @@ The notable changes in each version of GreenMail Test Viewer.
   spaces at its end, and the other settings kept full-width spaces.
 - Records the emails also when a copy of the extension that another class loader loaded in the
   same JVM holds the lock of the runs. Before, it recorded nothing then.
+- With GreenMail 2.1.18 or later, which still delivers an email to the other recipients when one
+  of them fails, records the email once with all the recipients that got it, also when the
+  records are collected during its delivery. Before, the copies delivered after the failure could
+  be recorded as another email.
 
 ### Viewer
 

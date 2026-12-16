@@ -39,6 +39,10 @@ import java.util.WeakHashMap;
  */
 final class DeliveryRecorder {
 
+  // GreenMail 2.1.18 and later still deliver a mail to the other recipients when one of them fails,
+  // and earlier versions stop there. Only the later ones have delivery status notifications.
+  private static final boolean DELIVERS_AFTER_FAILURE = hasMethod("getDsnRecipientParameters");
+
   private final Map<MailFolder, Inbox> inboxes = new WeakHashMap<>();
   // Held by GreenMail instance, so that the copies in the inbox of a user that a test deleted are
   // still there for a collection after GreenMail let go of the inbox.
@@ -145,9 +149,37 @@ final class DeliveryRecorder {
     return 1;
   }
 
-  private synchronized void deliveredToOne(UserManager userManager, Transaction transaction) {
-    transaction.delivered++;
-    if (transaction.delivered >= transaction.recipients) {
+  static boolean deliversAfterFailure() {
+    return DELIVERS_AFTER_FAILURE;
+  }
+
+  private static boolean hasMethod(String name) {
+    try {
+      MovingMessage.class.getMethod(name, MailAddress.class);
+      return true;
+    } catch (NoSuchMethodException | RuntimeException | LinkageError e) {
+      return false;
+    }
+  }
+
+  /** A copy was stored, or failed to be. The transaction ends with the last copy. */
+  private synchronized void handledOne(UserManager userManager, Transaction transaction) {
+    transaction.handled++;
+    if (transaction.handled >= transaction.recipients) {
+      end(userManager, transaction);
+    }
+  }
+
+  /**
+   * A copy could not be delivered. GreenMail that goes on with the other recipients counts it as
+   * one of them, so that the transaction ends with the last copy. Otherwise, or after an error that
+   * GreenMail does not catch, no other copy comes.
+   */
+  private synchronized void failedOne(
+      UserManager userManager, Transaction transaction, Throwable failure) {
+    if (DELIVERS_AFTER_FAILURE && failure instanceof Exception) {
+      handledOne(userManager, transaction);
+    } else {
       end(userManager, transaction);
     }
   }
@@ -268,7 +300,7 @@ final class DeliveryRecorder {
   private static final class Transaction {
     private final long id;
     private final int recipients;
-    private int delivered;
+    private int handled;
 
     Transaction(long id, int recipients) {
       this.id = id;
@@ -309,7 +341,7 @@ final class DeliveryRecorder {
       try {
         user = delegate.handle(message, mailAddress);
       } catch (RuntimeException | Error | MessagingException | UserException e) {
-        end(userManager, transaction);
+        failedOne(userManager, transaction, e);
         throw e;
       } finally {
         recording.set(false);
@@ -347,13 +379,13 @@ final class DeliveryRecorder {
         result = invoke(user, method, args);
       } catch (Throwable e) {
         keepIfStored(inbox, uid, copy, message);
-        end(userManager, transaction);
+        failedOne(userManager, transaction, e);
         throw e;
       } finally {
         recording.set(false);
       }
       keepIfStored(inbox, uid, copy, message);
-      deliveredToOne(userManager, transaction);
+      handledOne(userManager, transaction);
       return result;
     }
 

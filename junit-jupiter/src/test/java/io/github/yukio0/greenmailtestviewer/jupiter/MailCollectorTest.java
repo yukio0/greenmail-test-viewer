@@ -162,6 +162,47 @@ class MailCollectorTest {
   }
 
   @Test
+  void waitsForTheCopiesThatGreenMailDeliversAfterOneFailed() throws Exception {
+    // Only GreenMail 2.1.18 and later deliver to the other recipients after a failed copy.
+    assumeTrue(DeliveryRecorder.deliversAfterFailure());
+    CountDownLatch goOn = new CountDownLatch(1);
+    CountDownLatch deliveringToThird = new CountDownLatch(1);
+    UserManager userManager = greenMail.getUserManager();
+    MessageDeliveryHandler delivery = userManager.getMessageDeliveryHandler();
+    AtomicInteger deliveries = new AtomicInteger();
+    userManager.setMessageDeliveryHandler((message, address) -> {
+      int count = deliveries.incrementAndGet();
+      if (count == 2) {
+        throw new UserException("No such user");
+      }
+      if (count == 3) {
+        deliveringToThird.countDown();
+        await(goOn);
+      }
+      return delivery.handle(message, address);
+    });
+    MailCollector collector = new MailCollector();
+    collector.startRecording(greenMail);
+    ExecutorService threads = Executors.newCachedThreadPool();
+    try {
+      Future<?> sent = sendSharedFrom(threads);
+      await(deliveringToThird);
+
+      assertThat(collectWithin(threads, collector::collectNew, greenMail)).isEmpty();
+
+      goOn.countDown();
+      sent.get(10, TimeUnit.SECONDS);
+      assertThat(collector.collectNew(greenMail))
+          .filteredOn(mail -> subject(mail).equals("Shared"))
+          .singleElement()
+          .satisfies(mail -> assertThat(mail.deliveredTo()).hasSize(2));
+    } finally {
+      goOn.countDown();
+      threads.shutdownNow();
+    }
+  }
+
+  @Test
   void collectsAMailWhoseEndWasNotSeenOnceTheNextIsDelivered() throws Exception {
     MailCollector collector = new MailCollector();
     collector.startRecording(greenMail);

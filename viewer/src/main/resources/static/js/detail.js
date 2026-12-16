@@ -9,7 +9,7 @@ import {
   formatDateTime,
   formatRecipients,
   formatRunStart,
-  isFailure,
+  isFailureOrAborted,
   qualifiedTestName,
   resultMarker,
   senderName,
@@ -303,7 +303,7 @@ function testSummary(message) {
 }
 
 function failure(result, error) {
-  if (!isFailure(result) && result !== "aborted") {
+  if (!isFailureOrAborted(result)) {
     return null;
   }
   const title =
@@ -380,9 +380,7 @@ function nodeView(node, handlers) {
 }
 
 function testsNotPassed(testClass, handlers) {
-  const tests = testClass.tests.filter(
-    (test) => isFailure(test.result) || test.result === "aborted",
-  );
+  const tests = testClass.tests.filter((test) => isFailureOrAborted(test.result));
   if (tests.length === 0) {
     return null;
   }

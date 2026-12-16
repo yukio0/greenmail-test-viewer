@@ -5,7 +5,7 @@ import {
   formatDateTime,
   formatRecipients,
   formatShortDateTime,
-  isFailure,
+  isFailureOrAborted,
   resultMarker,
   senderName,
 } from "./format.js";
@@ -157,10 +157,7 @@ function onKeydown(event, handlers) {
 function card(message, selected, isNew, terms, handlers) {
   const attachments = message.attachmentCount;
   // Passing is expected, so only the other results are marked.
-  const result =
-    isFailure(message.testResult) || message.testResult === "aborted"
-      ? resultMarker(message.testResult)
-      : null;
+  const result = isFailureOrAborted(message.testResult) ? resultMarker(message.testResult) : null;
   return h(
     "button",
     {

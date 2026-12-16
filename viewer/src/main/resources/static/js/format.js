@@ -28,6 +28,11 @@ export function isFailure(result) {
   return result === "failed" || result === "classSetupFailed";
 }
 
+// The results that are shown as not passed: a failure or an abort, but not a disabled test.
+export function isFailureOrAborted(result) {
+  return isFailure(result) || result === "aborted";
+}
+
 // A count with its noun, which takes an "s" unless the count is 1, such as "1 message" or
 // "3 messages". shown is the count as written, such as with separators between thousands.
 export function countText(count, noun, shown = String(count)) {

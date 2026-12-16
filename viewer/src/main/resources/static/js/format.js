@@ -28,6 +28,12 @@ export function isFailure(result) {
   return result === "failed" || result === "classSetupFailed";
 }
 
+// A count with its noun, which takes an "s" unless the count is 1, such as "1 message" or
+// "3 messages". shown is the count as written, such as with separators between thousands.
+export function countText(count, noun, shown = String(count)) {
+  return `${shown} ${count === 1 ? noun : `${noun}s`}`;
+}
+
 export function formatRecipients(recipients, emptyValue = "(none)") {
   return recipients != null && recipients.length > 0 ? recipients.join(", ") : emptyValue;
 }

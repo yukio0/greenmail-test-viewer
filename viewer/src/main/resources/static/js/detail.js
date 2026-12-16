@@ -4,6 +4,7 @@ import { diffTab } from "./difftab.js";
 import { h, replace, sandboxedFrame } from "./dom.js";
 import {
   className,
+  countText,
   formatBytes,
   formatDateTime,
   formatRecipients,
@@ -264,7 +265,7 @@ function info(container, message, view, handlers) {
             ? h("button", {
                 type: "button",
                 className: "button button-secondary button-small",
-                text: attachments === 1 ? "1 attachment" : `${attachments} attachments`,
+                text: countText(attachments, "attachment"),
                 title: "Show the attachments",
                 dataset: { focus: "attachments" },
                 onClick: () => showAttachments(container, message, view, handlers),
@@ -351,9 +352,7 @@ function nodeView(node, handlers) {
         runText(test.run, test.fromEarlierRun),
       ],
       [failure(test.result, test.error)],
-      test.mailCount === 0
-        ? "This test sent no messages."
-        : `This test sent ${messages(test.mailCount)}. Choose one in the list to see it.`,
+      sentMessages("test", test.mailCount),
     );
   }
   const testClass = node.testClass;
@@ -362,7 +361,7 @@ function nodeView(node, handlers) {
     className(testClass.testClass, testClass.classDisplayName),
     testClass.testClass ?? "",
     [
-      testClass.tests.length === 1 ? "1 test" : `${testClass.tests.length} tests`,
+      countText(testClass.tests.length, "test"),
       testClass.failureCount > 0
         ? h("span", { className: "marker failed", text: `${testClass.failureCount} failed` })
         : null,
@@ -375,9 +374,7 @@ function nodeView(node, handlers) {
         : null,
       testsNotPassed(testClass, handlers),
     ],
-    testClass.mailCount === 0
-      ? "This class sent no messages."
-      : `This class sent ${messages(testClass.mailCount)}. Choose one in the list to see it.`,
+    sentMessages("class", testClass.mailCount),
   );
 }
 
@@ -454,16 +451,19 @@ function nodeArticle(label, title, note, summary, failures, mails) {
   );
 }
 
+// What a test or a class sent, said under its details.
+function sentMessages(sender, count) {
+  return count === 0
+    ? `This ${sender} sent no messages.`
+    : `This ${sender} sent ${countText(count, "message")}. Choose one in the list to see it.`;
+}
+
 function runText(run, fromEarlierRun) {
   const startedAt = formatDateTime(run?.startedAt);
   return h("span", {
     className: "detail-date",
     text: fromEarlierRun ? `From an earlier run (${startedAt})` : `Run started ${startedAt}`,
   });
-}
-
-function messages(count) {
-  return count === 1 ? "1 message" : `${count} messages`;
 }
 
 function showAttachments(container, message, view, handlers) {

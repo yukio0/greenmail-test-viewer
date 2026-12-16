@@ -5,6 +5,7 @@ import {
   OUTSIDE_TESTS,
   OUTSIDE_TEST_CLASSES,
   className,
+  countText,
   formatDateTime,
   isFailure,
   outsideTestsName,
@@ -332,7 +333,7 @@ function node(selection, options, view, handlers, selections) {
   const markers = options.markers ?? [];
   const collapsed = children.length > 0 && view.collapsed.has(selection.key);
   const selected = view.selectionKey === selection.key;
-  const messages = options.mailCount === 1 ? "1 message" : `${options.mailCount} messages`;
+  const messages = countText(options.mailCount, "message");
   const toggle =
     children.length > 0
       ? h("span", {
@@ -484,7 +485,7 @@ function failureMarker(failures) {
 }
 
 function failureText(failures) {
-  return failures === 1 ? "1 failure" : `${failures} failures`;
+  return countText(failures, "failure");
 }
 
 function earlierMarker(run) {

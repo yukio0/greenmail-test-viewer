@@ -1,7 +1,7 @@
 // The Diff tab: the selected mail compared with a mail that the same test sent in another run.
 import { append, h } from "./dom.js";
 import { collapse, countChanges, diffLines, splitLines } from "./diff.js";
-import { formatDateTime, formatRecipients, resultMarker } from "./format.js";
+import { countText, formatDateTime, formatRecipients, resultMarker } from "./format.js";
 
 const CONTEXT_LINES = 3;
 
@@ -149,7 +149,7 @@ function runGroup(label, runs) {
         text: [
           `${formatDateTime(run.startedAt)}${run.finished ? "" : " (not finished)"}`,
           run.testResult != null ? resultMarker(run.testResult).label : null,
-          run.messages.length === 1 ? "1 message" : `${run.messages.length} messages`,
+          countText(run.messages.length, "message"),
         ]
           .filter((part) => part != null)
           .join(" \u00b7 "),
@@ -323,7 +323,7 @@ function exactSize(size) {
   if (size == null) {
     return "unknown size";
   }
-  return size === 1 ? "1 byte" : `${BYTES.format(size)} bytes`;
+  return countText(size, "byte", BYTES.format(size));
 }
 
 function headers(message, ignoreVolatile) {
@@ -439,7 +439,7 @@ function skipped(title, lines, expanded) {
     type: "button",
     className: "diff-skipped",
     dataset: { focus: `skipped:${title}:${lines[0].after}` },
-    text: lines.length === 1 ? "Show 1 unchanged line" : `Show ${lines.length} unchanged lines`,
+    text: `Show ${countText(lines.length, "unchanged line")}`,
     onClick: () => {
       expanded.add(lines[0]);
       const views = shownLines(title, lines);

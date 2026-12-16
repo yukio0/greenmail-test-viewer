@@ -4,7 +4,7 @@
 import { ApiError, UnreachableError, api } from "./api.js";
 import { availableTab, renderDetail, renderDetailMeta, renderDiffTab } from "./detail.js";
 import { h, replace } from "./dom.js";
-import { formatDateTime, toErrorMessage } from "./format.js";
+import { countText, formatDateTime, toErrorMessage } from "./format.js";
 import { focusCard, renderList, scrollToNew } from "./list.js";
 import { setUpPaneResizers } from "./panes.js";
 import { setUpSidePanels } from "./sidepanels.js";
@@ -773,7 +773,7 @@ function drawRuns() {
         value: run.id,
         text: [
           `${formatDateTime(run.startedAt)}${run.finished ? "" : " (not finished)"}`,
-          run.mailCount === 1 ? "1 message" : `${run.mailCount} messages`,
+          countText(run.mailCount, "message"),
           run.failureCount > 0 ? `${run.failureCount} failed` : null,
         ]
           .filter((part) => part != null)

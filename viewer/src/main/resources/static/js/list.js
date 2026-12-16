@@ -1,6 +1,7 @@
 // The mail list of the selected node of the tree.
 import { h, replace } from "./dom.js";
 import {
+  countText,
   formatDateTime,
   formatRecipients,
   formatShortDateTime,
@@ -208,7 +209,7 @@ function card(message, selected, isNew, terms, handlers) {
 }
 
 function attachmentCount(count) {
-  const words = count === 1 ? "1 attachment" : `${count} attachments`;
+  const words = countText(count, "attachment");
   return h(
     "span",
     { className: "message-attachments", title: words },

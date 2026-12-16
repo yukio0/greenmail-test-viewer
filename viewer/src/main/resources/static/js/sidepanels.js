@@ -1,7 +1,7 @@
 // The panels below the header: the run info, and the problems that reading the records ran into.
 // Each button opens and closes its panel, as do the Close button of the panel and Escape.
 import { h, replace } from "./dom.js";
-import { formatDateTime } from "./format.js";
+import { countText, formatDateTime } from "./format.js";
 
 // view() returns what the panels show: the problems, the runs, and the ID of the selected run, or
 // "" for the latest runs.
@@ -36,7 +36,7 @@ export function setUpSidePanels(elements, view) {
     const active = document.activeElement;
     const focused = elements.problemsButton === active || elements.problemsPanel.contains(active);
     elements.problemsButton.hidden = count === 0;
-    elements.problemsButton.textContent = count === 1 ? "1 read problem" : `${count} read problems`;
+    elements.problemsButton.textContent = countText(count, "read problem");
     elements.problemsButton.setAttribute("aria-expanded", String(open));
     elements.problemsPanel.hidden = !open;
     // The last problem was removed together with its button and panel, so the focus moves to the

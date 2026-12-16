@@ -72,7 +72,7 @@ class BrowsingScreenTest extends ScreenTestBase {
   }
 
   @Test
-  void anAmbiguousMailNamesTheClassThatTookItOutsideTestsAmongItsPossibleTests() {
+  void anAmbiguousMailNamesTheClassThatTookItOutsideTestsAmongItsPossibleSenders() {
     RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
     run.ambiguousMail(
         "Sent while a class ended",
@@ -83,17 +83,17 @@ class BrowsingScreenTest extends ScreenTestBase {
     run.finish("2026-11-01T10:00:02.000Z");
     open();
 
-    String possibleTests =
-        "(Outside tests) · InvoiceTest, SignupTest › sendsWelcome()," + " (Outside test classes)";
+    String possibleSenders =
+        "(Outside tests) · InvoiceTest, SignupTest › sendsWelcome(), (Outside test classes)";
     assertThat(card("Sent while a class ended").locator(".message-test"))
-        .hasText("(Ambiguous) Possible tests: " + possibleTests);
+        .hasText("(Ambiguous) Possible senders: " + possibleSenders);
     card("Sent while a class ended").click();
     assertThat(
             detail()
                 .locator(".detail-meta-item")
-                .filter(new Locator.FilterOptions().setHasText("Possible tests"))
+                .filter(new Locator.FilterOptions().setHasText("Possible senders"))
                 .locator("dd"))
-        .hasText(possibleTests);
+        .hasText(possibleSenders);
   }
 
   @Test

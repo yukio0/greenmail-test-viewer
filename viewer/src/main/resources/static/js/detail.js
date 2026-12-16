@@ -479,7 +479,7 @@ function meta(message) {
   const items = [
     item("Sent by test", sentBy(message), "test", true),
     message.phase === "ambiguous"
-      ? item("Possible tests", message.candidates.map(senderName).join(", "), "test", true)
+      ? item("Possible senders", message.candidates.map(senderName).join(", "), "test", true)
       : null,
     item("From", message.from ?? "(unknown)"),
     item("To", formatRecipients(message.to)),

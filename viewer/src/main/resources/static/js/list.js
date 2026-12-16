@@ -271,6 +271,6 @@ function placesInText(text) {
 export function sentBy(message) {
   const sender = senderName(message);
   return message.phase === "ambiguous"
-    ? `${sender} Possible tests: ${message.candidates.map(senderName).join(", ")}`
+    ? `${sender} Possible senders: ${message.candidates.map(senderName).join(", ")}`
     : sender;
 }

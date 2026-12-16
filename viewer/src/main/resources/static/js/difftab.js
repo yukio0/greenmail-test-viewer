@@ -1,7 +1,13 @@
 // The Diff tab: the selected mail compared with a mail that the same test sent in another run.
 import { append, h } from "./dom.js";
 import { collapse, countChanges, diffLines, splitLines } from "./diff.js";
-import { countText, formatDateTime, formatRecipients, resultMarker } from "./format.js";
+import {
+  countText,
+  formatDateTime,
+  formatRecipients,
+  formatRunStart,
+  resultMarker,
+} from "./format.js";
 
 const CONTEXT_LINES = 3;
 
@@ -147,7 +153,7 @@ function runGroup(label, runs) {
       h("option", {
         value: run.id,
         text: [
-          `${formatDateTime(run.startedAt)}${run.finished ? "" : " (not finished)"}`,
+          formatRunStart(run),
           run.testResult != null ? resultMarker(run.testResult).label : null,
           countText(run.messages.length, "message"),
         ]

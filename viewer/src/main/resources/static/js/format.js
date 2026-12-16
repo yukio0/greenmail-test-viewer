@@ -65,6 +65,11 @@ export function formatDateTime(value) {
   return formatRecordedDate(value, (date) => DATE_TIME_FORMAT.format(date));
 }
 
+// When a run started, which tells a run that has not finished.
+export function formatRunStart(run) {
+  return `${formatDateTime(run.startedAt)}${run.finished ? "" : " (not finished)"}`;
+}
+
 // For the list: the time for today, the day for this year, and otherwise the full date.
 export function formatShortDateTime(value, now = new Date()) {
   return formatRecordedDate(value, (date) => {

@@ -8,6 +8,7 @@ import {
   formatBytes,
   formatDateTime,
   formatRecipients,
+  formatRunStart,
   isFailure,
   qualifiedTestName,
   resultMarker,
@@ -490,10 +491,7 @@ function meta(message) {
     item("Date", formatDateTime(message.sentAt)),
     item("Captured", formatDateTime(message.capturedAt)),
     item("Module", message.module.name),
-    item(
-      "Run",
-      `${formatDateTime(message.run.startedAt)}${message.run.finished ? "" : " (not finished)"}`,
-    ),
+    item("Run", formatRunStart(message.run)),
   ];
   return h("dl", { className: "detail-meta" }, items);
 }

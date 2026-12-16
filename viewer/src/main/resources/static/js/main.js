@@ -219,7 +219,8 @@ async function loadTree(run) {
 
 // The link to a failed test names the run in which it failed: the module of that run, and the run
 // to show on its own when the latest result of the test is from another run, such as after the
-// tests ran again. Until the run is read, and once it is no longer kept, the latest result is shown.
+// tests ran again. Until the run is read, and once it is no longer kept, the latest result is
+// shown.
 function runOfLink(tree) {
   const name = state.pendingTestRun;
   if (state.pendingTest == null || name == null || state.run !== "") {

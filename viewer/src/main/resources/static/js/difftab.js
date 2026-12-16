@@ -1,5 +1,5 @@
 // The Diff tab: the selected mail compared with a mail that the same test sent in another run.
-import { append, h } from "./dom.js";
+import { append, emptyDetail, h } from "./dom.js";
 import { collapse, countChanges, diffLines, splitLines } from "./diff.js";
 import {
   countText,
@@ -43,21 +43,21 @@ export function diffTab(message, diff, ignoreVolatile, handlers) {
 
 function diffContent(message, diff, ignoreVolatile, handlers) {
   if (diff.messageId !== message.id || diff.status === "none" || diff.status === "loading") {
-    return empty("Loading\u2026");
+    return emptyDetail("Loading\u2026");
   }
   if (diff.status === "error") {
-    return empty("The messages to compare with could not be loaded.", diff.error);
+    return emptyDetail("The messages to compare with could not be loaded.", diff.error);
   }
   const counterparts = diff.counterparts;
   if (!counterparts.comparable) {
-    return empty(
+    return emptyDetail(
       "This message cannot be compared",
       "Only messages that a test sent, or that a test class sent outside its tests, can be" +
         " compared with other runs.",
     );
   }
   if (counterparts.runs.length === 0) {
-    return empty(
+    return emptyDetail(
       "No other run to compare with",
       `No other run that is kept has messages from ${
         message.phase === "test" ? "this test" : "this test class outside its tests"
@@ -170,14 +170,14 @@ function comparison(message, run, diff, ignoreVolatile) {
     case "loaded":
       break;
     case "gone":
-      return empty(
+      return emptyDetail(
         "The message to compare with is no longer available.",
         "Its records were deleted, for example when old runs were cleaned up. Choose another run.",
       );
     case "error":
-      return empty("The message to compare with could not be loaded.", other.error);
+      return emptyDetail("The message to compare with could not be loaded.", other.error);
     default:
-      return empty("Loading\u2026");
+      return emptyDetail("Loading\u2026");
   }
   const all = sections(other.message, message, ignoreVolatile);
   const changed = all.filter(isChanged);
@@ -457,13 +457,4 @@ function skipped(title, lines, expanded) {
     },
   });
   return button;
-}
-
-function empty(title, description) {
-  return h(
-    "div",
-    { className: "empty-detail" },
-    h("h3", { text: title }),
-    description != null ? h("p", { text: description }) : null,
-  );
 }

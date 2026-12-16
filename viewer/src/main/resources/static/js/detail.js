@@ -1,7 +1,7 @@
 // The detail pane: the selected mail, or else the selected test or class.
 import { MESSAGE_GONE, UnreachableError, api, download } from "./api.js";
 import { diffTab } from "./difftab.js";
-import { h, replace, sandboxedFrame } from "./dom.js";
+import { emptyDetail, h, replace, sandboxedFrame } from "./dom.js";
 import {
   className,
   countText,
@@ -56,7 +56,7 @@ export function renderDetail(container, detail, view, handlers) {
           container,
           view.node != null
             ? nodeView(view.node, handlers)
-            : empty(
+            : emptyDetail(
                 "Select a message",
                 "Choose a message to see its content, headers and attachments.",
               ),
@@ -66,12 +66,12 @@ export function renderDetail(container, detail, view, handlers) {
       return;
     }
     case "loading":
-      replace(container, empty("Loading\u2026"));
+      replace(container, emptyDetail("Loading\u2026"));
       return;
     case "gone":
       replace(
         container,
-        empty(
+        emptyDetail(
           MESSAGE_GONE,
           "Its records were deleted, for example when old runs were cleaned up or the build was" +
             " cleaned. Choose another message.",
@@ -79,7 +79,7 @@ export function renderDetail(container, detail, view, handlers) {
       );
       return;
     case "error":
-      replace(container, empty("This message could not be loaded.", detail.error));
+      replace(container, emptyDetail("This message could not be loaded.", detail.error));
       return;
     default:
       replace(container, messageView(container, detail.message, view, handlers));
@@ -286,20 +286,22 @@ function testSummary(message) {
   if (message.phase !== "test") {
     return h("span", { className: "detail-test", text: senderName(message) });
   }
-  const result = resultMarker(message.testResult);
   return h(
     "span",
     { className: "detail-test" },
-    h("span", {
-      className: `marker ${result.className}`,
-      title:
-        message.testResult == null
-          ? "The test has not finished, or its result was not recorded."
-          : null,
-      text: result.label,
-    }),
+    resultMarkerElement(message.testResult),
     senderName(message),
   );
+}
+
+// The marker of the result of a test, whose title tells why a test can have no result.
+function resultMarkerElement(result) {
+  const marker = resultMarker(result);
+  return h("span", {
+    className: `marker ${marker.className}`,
+    title: result == null ? "The test has not finished, or its result was not recorded." : null,
+    text: marker.label,
+  });
 }
 
 function failure(result, error) {
@@ -336,22 +338,11 @@ function failureBox(title, kind, error) {
 function nodeView(node, handlers) {
   if (node.kind === "test") {
     const test = node.test;
-    const result = resultMarker(test.result);
     return nodeArticle(
       "Test",
       qualifiedTestName(test),
       `${test.testClass ?? ""}#${test.testMethod ?? ""}`,
-      [
-        h("span", {
-          className: `marker ${result.className}`,
-          title:
-            test.result == null
-              ? "The test has not finished, or its result was not recorded."
-              : null,
-          text: result.label,
-        }),
-        runText(test.run, test.fromEarlierRun),
-      ],
+      [resultMarkerElement(test.result), runText(test.run, test.fromEarlierRun)],
       [failure(test.result, test.error)],
       sentMessages("test", test.mailCount),
     );
@@ -392,7 +383,6 @@ function testsNotPassed(testClass, handlers) {
       "ul",
       null,
       tests.map((test) => {
-        const result = resultMarker(test.result);
         const firstLine = test.result === "classSetupFailed" ? null : errorSummary(test.error);
         return h(
           "li",
@@ -406,7 +396,7 @@ function testsNotPassed(testClass, handlers) {
               dataset: { focus: `test:${test.uniqueId}` },
               onClick: () => handlers.onSelectTest(test.uniqueId),
             },
-            h("span", { className: `marker ${result.className}`, text: result.label }),
+            resultMarkerElement(test.result),
             h("span", { className: "node-test-name", text: testName(test) }),
             firstLine ? h("span", { className: "node-test-error", text: firstLine }) : null,
           ),
@@ -588,7 +578,7 @@ function tabBody(message, view, handlers) {
     case "htmlSource":
       return message.htmlSource != null
         ? h("pre", { className: "source-view", text: message.htmlSource })
-        : empty("No HTML body", "This message does not contain an HTML body.");
+        : emptyDetail("No HTML body", "This message does not contain an HTML body.");
     case "text":
       return h(
         "div",
@@ -599,7 +589,7 @@ function tabBody(message, view, handlers) {
               { className: "text-preview body-content" },
               linkedText(message.textBody, message.textLinks),
             )
-          : empty("No text body", "This message does not contain a text body."),
+          : emptyDetail("No text body", "This message does not contain a text body."),
         attachmentsPanel(message),
       );
     case "headers":
@@ -616,7 +606,7 @@ function tabBody(message, view, handlers) {
         { className: "body-with-attachments" },
         message.htmlBody != null
           ? htmlPreview(message, view, handlers)
-          : empty("No HTML body", "This message does not contain an HTML body."),
+          : emptyDetail("No HTML body", "This message does not contain an HTML body."),
         attachmentsPanel(message),
       );
   }
@@ -927,7 +917,7 @@ function linkedText(text, ranges) {
 
 function linksView(message) {
   if (message.links.length === 0) {
-    return empty("No links", "This message does not contain links.");
+    return emptyDetail("No links", "This message does not contain links.");
   }
   return h(
     "div",
@@ -1074,15 +1064,6 @@ function mimePart(part) {
     part.children.length > 0
       ? h("ul", { className: "mime-tree" }, part.children.map(mimePart))
       : null,
-  );
-}
-
-function empty(title, description) {
-  return h(
-    "div",
-    { className: "empty-detail" },
-    h("h3", { text: title }),
-    description != null ? h("p", { text: description }) : null,
   );
 }
 

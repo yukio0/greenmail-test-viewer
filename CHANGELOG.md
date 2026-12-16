@@ -18,8 +18,8 @@ The notable changes in each version of GreenMail Test Viewer.
   ran again, in a viewer of this version or later. Before, it opened the latest result of the
   test, which could be from a later run where the test passed.
 - An email received outside tests, for example in `@AfterAll`, while a test of another class used
-  the same GreenMail instance, lists the class among its possible tests. Before, it listed only the
-  other test, even when it was the only one, as if that test had sent it.
+  the same GreenMail instance, lists the class among its possible senders. Before, it listed only
+  the other test, even when it was the only one, as if that test had sent it.
 - Still deletes the old runs when it cannot check whether one of them has finished, such as a run
   of another user, which it keeps and names in a warning. Before, it deleted no old run then.
 - Leaves out the spaces around the values of the settings, also full-width ones, such as those
@@ -56,7 +56,10 @@ The notable changes in each version of GreenMail Test Viewer.
   and the largest that the layout leaves for it. Before, they told the size only after it was
   changed with them, and no longer after a double-click, and as the largest a fixed size.
 - Screen readers name the buttons that set the size of the HTML preview **Preview size**.
-- Shows a class among the possible tests of an `(Ambiguous)` email as `(Outside tests)`, such as
+- The read problems panel closes with its last problem. Before, it opened again by itself with the
+  next problem.
+- Calls the candidates of an `(Ambiguous)` email **Possible senders** rather than **Possible
+  tests**, as a class can be among them. Such a class is shown as `(Outside tests)`, such as
   `(Outside tests) · OrderTest`, when the extension of this version or later recorded it so.
 - **Failed only** leaves out the `(Outside tests)` emails of a class unless its setup or teardown
   failed, as only then they may tell why. Before, it showed them for each class with a failed test.
@@ -69,6 +72,7 @@ The notable changes in each version of GreenMail Test Viewer.
 - Removes the SVG animations in the HTML of an email that could change its links or what it loads
   after the viewer made it safe. An SVG link whose address is only in `xlink:href` opens in a new
   tab and is listed in the **Links** tab, like the other links.
+- **Resolved inline images** counts each image once, however many times the HTML uses it.
 - Shows, and searches, every text of a `multipart/mixed` email in its text body, such as a footer
   added after the text, also when the text is in another format, such as Markdown, rather than only
   one of them. A blank text or HTML part no longer hides the body after it.
@@ -81,6 +85,9 @@ The notable changes in each version of GreenMail Test Viewer.
   names, also when searched with the single character, and the other way around.
 - No longer makes a link of a scheme that ends a sentence of a text body, as in "Addresses start
   with https://.".
+- Makes a link of every address in the text body. The **Links** tab counts all the links and tells
+  when it lists only the first 200. Before, the addresses after the first 200 links were not
+  links, and the tab counted at most 200.
 - Downloaded attachments named like the console (`CONIN$`, `CONOUT$`) or like a port with a
   superscript digit, such as `COM¹`, also get a `_` in front, as Windows reserves these names too.
 - When its port is taken, the viewer suggests a `viewer-url` for the address that it is to listen

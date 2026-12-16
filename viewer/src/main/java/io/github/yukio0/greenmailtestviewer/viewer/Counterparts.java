@@ -3,7 +3,6 @@ package io.github.yukio0.greenmailtestviewer.viewer;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -93,15 +92,11 @@ final class Counterparts {
   }
 
   private static String key(MailRecord mail) {
-    String uniqueId = mail.test().uniqueId();
-    if (uniqueId == null) {
-      return null;
+    if (mail.isTestMail()) {
+      return "test:" + mail.test().uniqueId();
     }
-    if (MailRecord.PHASE_TEST.equals(mail.phase())) {
-      return "test:" + uniqueId;
-    }
-    if (MailRecord.PHASE_OUTSIDE_TEST.equals(mail.phase())) {
-      return "outsideTest:" + uniqueId;
+    if (mail.isOutsideTestMail()) {
+      return "outsideTest:" + mail.test().uniqueId();
     }
     return null;
   }
@@ -124,13 +119,9 @@ final class Counterparts {
       }
     }
     mails.sort(
-        Comparator.comparing((MailRecord mail) -> capturedAt(mail, run))
+        Comparator.comparing((MailRecord mail) -> mail.capturedAtOrStartOf(run))
             .thenComparing(MailRecord::id));
     return mails;
-  }
-
-  private static Instant capturedAt(MailRecord mail, Run run) {
-    return mail.capturedAt() != null ? mail.capturedAt().instant() : run.startedAt().instant();
   }
 
   private static MailRecord mostAlike(MailRecord mail, int position, List<MailRecord> mails) {

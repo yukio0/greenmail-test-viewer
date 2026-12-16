@@ -317,6 +317,28 @@ final class Records {
       return true;
     }
 
+    /** Whether a known test sent the mail. */
+    boolean isTestMail() {
+      return PHASE_TEST.equals(phase) && test.uniqueId() != null;
+    }
+
+    /** Whether a known test class sent the mail outside its tests. */
+    boolean isOutsideTestMail() {
+      return PHASE_OUTSIDE_TEST.equals(phase) && test.uniqueId() != null;
+    }
+
+    boolean isAmbiguous() {
+      return PHASE_AMBIGUOUS.equals(phase);
+    }
+
+    /**
+     * When the mail was captured, which puts mails in order, or when the run started if that is not
+     * recorded.
+     */
+    Instant capturedAtOrStartOf(Run run) {
+      return capturedAt != null ? capturedAt.instant() : run.startedAt().instant();
+    }
+
     String id() {
       return id;
     }

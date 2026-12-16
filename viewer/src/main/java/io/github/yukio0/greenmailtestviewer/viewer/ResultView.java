@@ -102,7 +102,7 @@ final class ResultView {
       }
     }
     for (MailRecord mail : run.mails()) {
-      if (isTestMail(mail)) {
+      if (mail.isTestMail()) {
         knownTests.put(mail.test().uniqueId(), mail.test());
       }
     }
@@ -122,13 +122,9 @@ final class ResultView {
       mails.addAll(module.mails());
     }
     mails.sort(
-        Comparator.comparing((ShownMail mail) -> capturedAt(mail.mail(), mail.run()))
+        Comparator.comparing((ShownMail mail) -> mail.mail().capturedAtOrStartOf(mail.run()))
             .thenComparing(mail -> mail.mail().id()));
     return mails;
-  }
-
-  private static Instant capturedAt(MailRecord mail, Run run) {
-    return mail.capturedAt() != null ? mail.capturedAt().instant() : run.startedAt().instant();
   }
 
   private static final class ModuleBuilder {
@@ -225,7 +221,7 @@ final class ResultView {
           }
         }
         for (MailRecord mail : run.mails()) {
-          if (isTestMail(mail)) {
+          if (mail.isTestMail()) {
             Evidence.offer(tests, mail.test().uniqueId(), run, mail.capturedAt(), order);
           }
         }
@@ -287,7 +283,7 @@ final class ResultView {
           }
         }
         for (MailRecord mail : run.mails()) {
-          if (isOutsideTestMail(mail)) {
+          if (mail.isOutsideTestMail()) {
             classNode(
                 classes,
                 mail.test().uniqueId(),
@@ -368,7 +364,7 @@ final class ResultView {
           continue;
         }
         for (MailRecord mail : run.mails()) {
-          if (!isTestMail(mail) && !isOutsideTestMail(mail) && !isAmbiguous(mail)) {
+          if (!mail.isTestMail() && !mail.isOutsideTestMail() && !mail.isAmbiguous()) {
             mails.put(mail, run);
           }
         }
@@ -383,7 +379,7 @@ final class ResultView {
           continue;
         }
         for (MailRecord mail : run.mails()) {
-          if (isAmbiguous(mail)) {
+          if (mail.isAmbiguous()) {
             mails.put(mail, run);
           }
         }
@@ -516,15 +512,15 @@ final class ResultView {
         noteTime(uniqueId, record.finishedAt());
       }
       for (MailRecord mail : run.mails()) {
-        if (isTestMail(mail)) {
+        if (mail.isTestMail()) {
           testMails.computeIfAbsent(mail.test().uniqueId(), key -> new ArrayList<>()).add(mail);
         }
-        if (isOutsideTestMail(mail)) {
+        if (mail.isOutsideTestMail()) {
           outsideTestMails
               .computeIfAbsent(mail.test().uniqueId(), key -> new ArrayList<>())
               .add(mail);
         }
-        if (!isAmbiguous(mail)) {
+        if (!mail.isAmbiguous()) {
           noteTime(mail.test().uniqueId(), mail.capturedAt());
         }
       }
@@ -550,18 +546,6 @@ final class ResultView {
         latestByClass.put(key, time);
       }
     }
-  }
-
-  private static boolean isTestMail(MailRecord mail) {
-    return MailRecord.PHASE_TEST.equals(mail.phase()) && mail.test().uniqueId() != null;
-  }
-
-  private static boolean isOutsideTestMail(MailRecord mail) {
-    return MailRecord.PHASE_OUTSIDE_TEST.equals(mail.phase()) && mail.test().uniqueId() != null;
-  }
-
-  private static boolean isAmbiguous(MailRecord mail) {
-    return MailRecord.PHASE_AMBIGUOUS.equals(mail.phase());
   }
 
   private static boolean isSetupFailure(TestRecord record) {

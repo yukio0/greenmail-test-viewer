@@ -124,7 +124,7 @@ class JsonViews {
 
   static Map<String, Object> counterparts(Snapshot snapshot, Counterparts counterparts) {
     MailRecord mail = counterparts.mail();
-    boolean test = MailRecord.PHASE_TEST.equals(mail.phase());
+    boolean test = mail.isTestMail();
     Map<String, Object> json = new LinkedHashMap<>();
     json.put("revision", snapshot.revision());
     json.put("comparable", Counterparts.isComparable(mail));
@@ -391,10 +391,7 @@ class JsonViews {
     json.put("capturedAt", text(mail.capturedAt()));
     json.put("deliveredTo", mail.deliveredTo());
     putTest(json, mail);
-    TestResult result =
-        MailRecord.PHASE_TEST.equals(mail.phase()) && mail.test().uniqueId() != null
-            ? ResultView.resultOf(run, mail.test().uniqueId())
-            : null;
+    TestResult result = mail.isTestMail() ? ResultView.resultOf(run, mail.test().uniqueId()) : null;
     json.put("testResult", result == null ? null : result.result());
     json.put("testError", result == null ? null : result.error());
     json.put("module", moduleRef(source));

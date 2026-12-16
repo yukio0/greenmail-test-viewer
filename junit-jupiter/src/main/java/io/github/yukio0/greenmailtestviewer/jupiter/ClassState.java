@@ -6,6 +6,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -66,9 +67,7 @@ final class ClassState {
     Throwable kept = stageFailures.get(stage);
     if (kept == null || (isAborted(kept) && !isAborted(error))) {
       stageFailures.put(stage, error);
-      Set<Throwable> suppressed = Collections.newSetFromMap(new IdentityHashMap<>());
-      suppressed.addAll(Arrays.asList(error.getSuppressed()));
-      ownSuppressed.put(error, suppressed);
+      ownSuppressed.put(error, identitySet(Arrays.asList(error.getSuppressed())));
     }
   }
 
@@ -93,9 +92,8 @@ final class ClassState {
    * were reported.
    */
   synchronized Map<String, Throwable> failures(Throwable reported) {
-    Set<Throwable> reportedOnes = Collections.newSetFromMap(new IdentityHashMap<>());
+    Set<Throwable> reportedOnes = identitySet(Arrays.asList(reported.getSuppressed()));
     reportedOnes.add(reported);
-    reportedOnes.addAll(Arrays.asList(reported.getSuppressed()));
     Map<String, Throwable> failures = new LinkedHashMap<>();
     for (Map.Entry<String, Throwable> failure : stageFailures.entrySet()) {
       if (reportedOnes.contains(failure.getValue())) {
@@ -124,8 +122,7 @@ final class ClassState {
 
   private Throwable addedLater(Throwable failure) {
     Set<Throwable> own = ownSuppressed.getOrDefault(failure, Set.of());
-    Set<Throwable> remembered = Collections.newSetFromMap(new IdentityHashMap<>());
-    remembered.addAll(stageFailures.values());
+    Set<Throwable> remembered = identitySet(stageFailures.values());
     Throwable abort = null;
     for (Throwable suppressed : failure.getSuppressed()) {
       if (own.contains(suppressed) || remembered.contains(suppressed)) {
@@ -142,14 +139,20 @@ final class ClassState {
   }
 
   private Throwable abortFromElsewhere(Throwable reported) {
-    Set<Throwable> remembered = Collections.newSetFromMap(new IdentityHashMap<>());
-    remembered.addAll(stageFailures.values());
+    Set<Throwable> remembered = identitySet(stageFailures.values());
     for (Throwable suppressed : reported.getSuppressed()) {
       if (isAborted(suppressed) && !remembered.contains(suppressed)) {
         return suppressed;
       }
     }
     return null;
+  }
+
+  // Throwables are told apart by identity: the same failure is the same object.
+  private static Set<Throwable> identitySet(Collection<Throwable> throwables) {
+    Set<Throwable> set = Collections.newSetFromMap(new IdentityHashMap<>());
+    set.addAll(throwables);
+    return set;
   }
 
   static boolean isAborted(Throwable error) {

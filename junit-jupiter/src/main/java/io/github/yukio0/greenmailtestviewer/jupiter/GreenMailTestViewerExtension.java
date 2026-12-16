@@ -188,16 +188,7 @@ public final class GreenMailTestViewerExtension
   public void afterEach(ExtensionContext context) {
     Recording.record(
         context,
-        () -> {
-          List<GreenMailOperations> greenMails = testGreenMails(context);
-          try {
-            collect(context, greenMails, MailOwner.test(context));
-          } finally {
-            // Finishes the test even if a mail could not be written; a test left running would make
-            // later mails ambiguous.
-            finishTest(context, greenMails);
-          }
-        });
+        () -> collectAndFinishTest(context, testGreenMails(context), MailOwner.test(context)));
     // JUnit does not report a @TestFactory method to test watchers, so its own failure is recorded
     // here. Its success is not: the viewer stops showing an earlier failure once its dynamic tests
     // ran again.
@@ -343,14 +334,7 @@ public final class GreenMailTestViewerExtension
       waitForAsynchronousMails(factoryContext);
       Recording.record(
           dynamicContext,
-          () -> {
-            List<GreenMailOperations> greenMails = testGreenMails(factoryContext);
-            try {
-              collect(dynamicContext, greenMails, test);
-            } finally {
-              finishTest(dynamicContext, greenMails);
-            }
-          });
+          () -> collectAndFinishTest(dynamicContext, testGreenMails(factoryContext), test));
       TestResults.write(dynamicContext, () -> test, TestResults.resultOf(failure), failure);
     }
   }
@@ -430,9 +414,16 @@ public final class GreenMailTestViewerExtension
     MailOwnership.startTest(greenMails, runningTestKey(context), test);
   }
 
-  private static void finishTest(
-      ExtensionContext methodContext, List<GreenMailOperations> greenMails) {
-    MailOwnership.finishTest(greenMails, runningTestKey(methodContext));
+  // Finishes the test even if a mail could not be written; a test left running would make later
+  // mails ambiguous.
+  private static void collectAndFinishTest(
+      ExtensionContext methodContext, List<GreenMailOperations> greenMails, MailOwner test)
+      throws IOException {
+    try {
+      collect(methodContext, greenMails, test);
+    } finally {
+      MailOwnership.finishTest(greenMails, runningTestKey(methodContext));
+    }
   }
 
   private static String runningTestKey(ExtensionContext methodContext) {

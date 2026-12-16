@@ -53,8 +53,8 @@ final class ApiHandler implements HttpHandler {
   private final JsonViews views;
   private final AttachmentFilenameSanitizer fileNames = new AttachmentFilenameSanitizer();
   // Building a view reads all records, and the UI makes several requests on the same records.
-  private volatile CachedView cachedView;
-  private volatile CachedRuns cachedRuns;
+  private volatile Cached<ResultView> cachedView;
+  private volatile Cached<Map<String, Object>> cachedRuns;
 
   ApiHandler(RecordStore store, List<Path> directories) {
     this(store, directories, new JsonViews());
@@ -158,9 +158,9 @@ final class ApiHandler implements HttpHandler {
   private ResultView view(HttpExchange exchange, Snapshot snapshot, String runId)
       throws IOException {
     String run = runId == null ? "" : runId;
-    CachedView cached = cachedView;
-    if (cached != null && cached.snapshot == snapshot && cached.run.equals(run)) {
-      return cached.view;
+    Cached<ResultView> cached = cachedView;
+    if (cached != null && cached.isFor(snapshot, run)) {
+      return cached.value;
     }
     ResultView view;
     if (run.isEmpty()) {
@@ -173,39 +173,37 @@ final class ApiHandler implements HttpHandler {
       }
       view = ResultView.ofRun(snapshot.sourceOfRun(run), found);
     }
-    cachedView = new CachedView(snapshot, run, view);
+    cachedView = new Cached<>(snapshot, run, view);
     return view;
   }
 
   private Map<String, Object> runs(Snapshot snapshot) {
-    CachedRuns cached = cachedRuns;
-    if (cached != null && cached.snapshot == snapshot) {
-      return cached.runs;
+    Cached<Map<String, Object>> cached = cachedRuns;
+    if (cached != null && cached.isFor(snapshot, "")) {
+      return cached.value;
     }
     Map<String, Object> runs = JsonViews.runs(snapshot);
-    cachedRuns = new CachedRuns(snapshot, runs);
+    cachedRuns = new Cached<>(snapshot, "", runs);
     return runs;
   }
 
-  private static final class CachedRuns {
+  /**
+   * A value built from the records of a snapshot. The key tells apart the values built from the
+   * same records, such as the views of different runs, and is empty if there is only one.
+   */
+  private static final class Cached<T> {
     private final Snapshot snapshot;
-    private final Map<String, Object> runs;
+    private final String key;
+    private final T value;
 
-    CachedRuns(Snapshot snapshot, Map<String, Object> runs) {
+    Cached(Snapshot snapshot, String key, T value) {
       this.snapshot = snapshot;
-      this.runs = runs;
+      this.key = key;
+      this.value = value;
     }
-  }
 
-  private static final class CachedView {
-    private final Snapshot snapshot;
-    private final String run;
-    private final ResultView view;
-
-    CachedView(Snapshot snapshot, String run, ResultView view) {
-      this.snapshot = snapshot;
-      this.run = run;
-      this.view = view;
+    boolean isFor(Snapshot snapshot, String key) {
+      return this.snapshot == snapshot && this.key.equals(key);
     }
   }
 

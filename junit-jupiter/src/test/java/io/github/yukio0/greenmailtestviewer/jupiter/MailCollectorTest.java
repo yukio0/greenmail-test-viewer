@@ -1,7 +1,6 @@
 package io.github.yukio0.greenmailtestviewer.jupiter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -22,6 +21,8 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -128,23 +129,36 @@ class MailCollectorTest {
     UserManager userManager = greenMail.getUserManager();
     MessageDeliveryHandler delivery = userManager.getMessageDeliveryHandler();
     AtomicInteger deliveries = new AtomicInteger();
+    // The recipients that got the mail, as GreenMail does not always deliver in their order.
+    Set<String> delivered = ConcurrentHashMap.newKeySet();
     userManager.setMessageDeliveryHandler((message, address) -> {
       if (deliveries.incrementAndGet() == 2) {
         throw new UserException("No such user");
       }
-      return delivery.handle(message, address);
+      GreenMailUser user = delivery.handle(message, address);
+      if ("Shared".equals(message.getMessage().getSubject())) {
+        delivered.add(address.getEmail());
+      }
+      return user;
     });
     MailCollector collector = new MailCollector();
     collector.startRecording(greenMail);
 
-    assertThatThrownBy(() ->
-            Mails.sendToSeveral(
-                greenMail, "Shared", "a@example.com", "b@example.com", "c@example.com"))
-        .isInstanceOf(MessagingException.class);
+    try {
+      Mails.sendToSeveral(greenMail, "Shared", "a@example.com", "b@example.com", "c@example.com");
+    } catch (MessagingException e) {
+      // GreenMail 2.1.17 and earlier stop at the recipient that fails, so that sending fails.
+      // Later versions still deliver to the other recipients, and send the sender a delivery
+      // status notification.
+    }
 
     List<ReceivedMail> mails = collector.collectNew(greenMail);
-    assertThat(mails).extracting(MailCollectorTest::subject).containsExactly("Shared");
-    assertThat(mails.get(0).deliveredTo()).hasSize(1);
+    assertThat(delivered).isNotEmpty();
+    assertThat(mails)
+        .filteredOn(mail -> subject(mail).equals("Shared"))
+        .singleElement()
+        .satisfies(
+            mail -> assertThat(mail.deliveredTo()).containsExactlyInAnyOrderElementsOf(delivered));
   }
 
   @Test

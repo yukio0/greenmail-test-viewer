@@ -8,6 +8,8 @@ The notable changes in each version of GreenMail Test Viewer.
 
 - Supports GreenMail 2.0.x, which uses Jakarta Mail 2.0. Before, only GreenMail 2.1.x was
   supported.
+- Supports GreenMail 1.6.x (1.6.4 or later), which uses javax.mail. The extension still needs
+  Java 11 or later.
 
 ## 0.2.0 - 2026-12-19
 

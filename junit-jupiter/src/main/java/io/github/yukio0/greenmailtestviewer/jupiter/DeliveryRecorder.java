@@ -10,8 +10,6 @@ import com.icegreen.greenmail.user.GreenMailUser;
 import com.icegreen.greenmail.user.MessageDeliveryHandler;
 import com.icegreen.greenmail.user.UserException;
 import com.icegreen.greenmail.user.UserManager;
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
 import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
@@ -267,7 +265,7 @@ final class DeliveryRecorder {
     // Soft, so that copies that no collection takes, such as those that tests without the extension
     // delete, do not fill the memory. It refers to the mail itself, which GreenMail holds while the
     // copy is in the mailbox, so that the reference is not cleared before the copy is deleted.
-    private volatile SoftReference<MimeMessage> message;
+    private volatile SoftReference<Object> message;
     // Written before message and read after it.
     private long receivedAt;
 
@@ -279,9 +277,9 @@ final class DeliveryRecorder {
       return transaction;
     }
 
-    /** The mail, or {@code null} if it could not be kept. */
-    MimeMessage message() {
-      SoftReference<MimeMessage> reference = message;
+    /** The mail, or {@code null} if it could not be kept. See {@link MimeMessages}. */
+    Object message() {
+      SoftReference<Object> reference = message;
       return reference == null ? null : reference.get();
     }
 
@@ -289,7 +287,7 @@ final class DeliveryRecorder {
       return receivedAt;
     }
 
-    private void keep(MimeMessage message, long receivedAt) {
+    private void keep(Object message, long receivedAt) {
       if (message != null) {
         this.receivedAt = receivedAt;
         this.message = new SoftReference<>(message);
@@ -324,9 +322,11 @@ final class DeliveryRecorder {
       return DeliveryRecorder.this;
     }
 
+    // The mail types are named only in the throws clause, which the JVM does not check, so that
+    // GreenMail 1.6 with javax.mail works too. See MimeMessages.
     @Override
     public GreenMailUser handle(MovingMessage message, MailAddress mailAddress)
-        throws MessagingException, UserException {
+        throws jakarta.mail.MessagingException, UserException {
       if (recording.get()) {
         return delegate.handle(message, mailAddress);
       }
@@ -340,7 +340,8 @@ final class DeliveryRecorder {
       recording.set(true);
       try {
         user = delegate.handle(message, mailAddress);
-      } catch (RuntimeException | Error | MessagingException | UserException e) {
+      } catch (Throwable e) {
+        // Rethrown as it is. Catching MessagingException by name would fail with GreenMail 1.6.
         failedOne(userManager, transaction, e);
         throw e;
       } finally {
@@ -445,10 +446,10 @@ final class DeliveryRecorder {
         StoredMessage stored = inbox.getMessage(uid);
         if (stored != null) {
           Date receivedDate = stored.getReceivedDate();
-          copy.keep(stored.getMimeMessage(), receivedDate == null ? 0L : receivedDate.getTime());
+          copy.keep(MimeMessages.of(stored), receivedDate == null ? 0L : receivedDate.getTime());
         } else {
           // Deleted before the delivery returned. GreenMail stored the message as it was sent.
-          copy.keep(message.getMessage(), System.currentTimeMillis());
+          copy.keep(MimeMessages.of(message), System.currentTimeMillis());
         }
       } catch (RuntimeException | LinkageError e) {
         // Not kept. A copy still in the inbox is collected from there.

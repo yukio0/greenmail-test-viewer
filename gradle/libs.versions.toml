@@ -23,6 +23,10 @@ junit-oldest = "5.6.3"
 greenmail-oldest = "2.1.0"
 # The last version of GreenMail 2.0, which uses Jakarta Mail 2.0.
 greenmail20 = "2.0.1"
+# GreenMail 1.6, which uses javax.mail. 1.6.4 is the oldest with MessageDeliveryHandler, which the
+# extension needs.
+greenmail16-oldest = "1.6.4"
+greenmail16 = "1.6.15"
 junit6 = "6.1.3"
 junit-latest = "6.1.3"
 greenmail-latest = "2.1.18"
@@ -50,6 +54,10 @@ greenmail-oldest = { module = "com.icegreen:greenmail", version.ref = "greenmail
 greenmail-junit5-oldest = { module = "com.icegreen:greenmail-junit5", version.ref = "greenmail-oldest" }
 greenmail20 = { module = "com.icegreen:greenmail", version.ref = "greenmail20" }
 greenmail20-junit5 = { module = "com.icegreen:greenmail-junit5", version.ref = "greenmail20" }
+greenmail16-oldest = { module = "com.icegreen:greenmail", version.ref = "greenmail16-oldest" }
+greenmail16-junit5-oldest = { module = "com.icegreen:greenmail-junit5", version.ref = "greenmail16-oldest" }
+greenmail16 = { module = "com.icegreen:greenmail", version.ref = "greenmail16" }
+greenmail16-junit5 = { module = "com.icegreen:greenmail-junit5", version.ref = "greenmail16" }
 greenmail-latest = { module = "com.icegreen:greenmail", version.ref = "greenmail-latest" }
 greenmail-junit5-latest = { module = "com.icegreen:greenmail-junit5", version.ref = "greenmail-latest" }
 

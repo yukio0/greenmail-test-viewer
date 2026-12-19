@@ -61,6 +61,17 @@ def combinations = [
     greenmail: libs.greenmail20, greenmailJunit5: libs.greenmail20.junit5,
     greenmailVersion: libs.versions.greenmail20.get(),
   ],
+  // GreenMail 1.6, which uses javax.mail rather than jakarta.mail, also in the tests.
+  testJava11Greenmail16Oldest: [
+    java: 11, junitBom: libs.junit.oldest.bom, enforced: true,
+    greenmail: libs.greenmail16.oldest, greenmailJunit5: libs.greenmail16.junit5.oldest,
+    greenmailVersion: libs.versions.greenmail16.oldest.get(), javaxMail: true,
+  ],
+  testJava17Greenmail16: [
+    java: 17, junitBom: libs.junit.bom,
+    greenmail: libs.greenmail16, greenmailJunit5: libs.greenmail16.junit5,
+    greenmailVersion: libs.versions.greenmail16.asProvider().get(), javaxMail: true,
+  ],
   testJava17Junit6: [
     java: 17, junitBom: libs.junit6.bom,
     greenmail: libs.greenmail, greenmailJunit5: libs.greenmail.junit5,
@@ -78,12 +89,22 @@ def combinations = [
   ],
 ]
 
+// The tests for GreenMail 1.6, with javax.mail in place of jakarta.mail.
+def javaxMailTests = tasks.register('javaxMailTests', Sync) {
+  from 'src/test/java'
+  into layout.buildDirectory.dir('javax-mail-tests')
+  filteringCharset = 'UTF-8'
+  filter { String line -> line.replace('jakarta.mail', 'javax.mail') }
+}
+
 testing {
   suites {
     combinations.each { name, versions ->
       register(name, JvmTestSuite) {
         sources {
-          java { srcDirs = ['src/test/java'] }
+          java {
+            srcDirs = [versions.javaxMail ? javaxMailTests : 'src/test/java']
+          }
           resources { srcDirs = ['src/test/resources'] }
         }
         dependencies {

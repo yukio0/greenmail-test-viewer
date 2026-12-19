@@ -20,7 +20,7 @@ JUnit のテストが [GreenMail](https://greenmail-mail-test.github.io/greenmai
 | | 対応 |
 | --- | --- |
 | Java | 11 以上（テスト、ビューア、プラグインを使うときに Gradle を動かす JVM） |
-| GreenMail | 2.0.x、2.1.x |
+| GreenMail | 1.6.x（1.6.4 以上）、2.0.x、2.1.x |
 | プロトコル | GreenMail が SMTP か SMTPS で受け取ったメール |
 | JUnit | 5.6 以上 |
 | Gradle | 8.0 以上（Gradle のプラグインでビューアを起動するとき） |

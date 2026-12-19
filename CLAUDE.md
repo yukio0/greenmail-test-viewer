@@ -18,7 +18,9 @@
   GreenMail receives in each test, with the test that sent them, below
   `build/greenmail-test-viewer/` of the module under test. Published to Maven Central as
   `io.github.yukio0:greenmail-test-viewer-junit-jupiter`. GreenMail and JUnit come from the user's
-  test classpath (`compileOnly`).
+  test classpath (`compileOnly`). GreenMail 1.6 uses `javax.mail` in place of `jakarta.mail`, so
+  the main code names no mail types: `MimeMessages` reads the mails by reflection. Its tests run
+  for GreenMail 1.6 with `jakarta.mail` replaced by `javax.mail`.
 - `viewer`: the viewer, a Java HTTP server (`ViewerMain`) that reads those records and shows them
   in a browser. The screen is plain HTML, CSS and JavaScript modules in
   `viewer/src/main/resources/static`, served as they are, without a build step. Published to Maven

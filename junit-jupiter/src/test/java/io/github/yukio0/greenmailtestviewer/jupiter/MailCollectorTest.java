@@ -264,6 +264,8 @@ class MailCollectorTest {
 
   @Test
   void collectsTheMailsOfAUserDeletedBeforeTheCollection() throws Exception {
+    assumeTrue(
+        createsDeletedUsersAgain(), "GreenMail before 1.6.13 cannot create a deleted user again");
     MailCollector collector = new MailCollector();
     collector.startRecording(greenMail);
     Mails.sendToSeveral(greenMail, "Shared", "a@example.com", "b@example.com", "c@example.com");
@@ -481,6 +483,16 @@ class MailCollectorTest {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(e);
+    }
+  }
+
+  // GreenMail 1.6.13 added the method that deletes the whole mailbox of a user.
+  private static boolean createsDeletedUsersAgain() {
+    try {
+      ImapHostManager.class.getMethod("deletePrivateMailAccount", GreenMailUser.class);
+      return true;
+    } catch (NoSuchMethodException e) {
+      return false;
     }
   }
 

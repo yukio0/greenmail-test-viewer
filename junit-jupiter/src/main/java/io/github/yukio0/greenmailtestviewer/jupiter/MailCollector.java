@@ -7,9 +7,6 @@ import com.icegreen.greenmail.store.FolderException;
 import com.icegreen.greenmail.store.MailFolder;
 import com.icegreen.greenmail.store.StoredMessage;
 import com.icegreen.greenmail.user.GreenMailUser;
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
@@ -155,7 +152,7 @@ final class MailCollector {
           found,
           uid,
           address,
-          message.getMimeMessage(),
+          MimeMessages.of(message),
           receivedDate == null ? 0L : receivedDate.getTime(),
           transaction);
     }
@@ -182,7 +179,7 @@ final class MailCollector {
         continue;
       }
       deliveryRecorder.forget(inbox, uid);
-      MimeMessage message = copy.message();
+      Object message = copy.message();
       if (withDeleted && message != null && collected.add(uid)) {
         addDelivery(found, uid, inbox.address(), message, copy.receivedAt(), copy.transaction());
       }
@@ -193,13 +190,13 @@ final class MailCollector {
       Map<Long, Delivery> deliveries,
       long uid,
       String address,
-      MimeMessage message,
+      Object message,
       long receivedAt,
       Long transaction) {
     byte[] rawMime;
     try {
-      rawMime = rawMime(message);
-    } catch (IOException | MessagingException | RuntimeException e) {
+      rawMime = MimeMessages.raw(message);
+    } catch (IOException | RuntimeException e) {
       LOGGER.log(
           Level.WARNING, "Could not read an email stored in GreenMail for " + address + ".", e);
       return;
@@ -252,12 +249,6 @@ final class MailCollector {
       mails.add(new ReceivedMail(group.rawMime, recipients));
     }
     return mails;
-  }
-
-  private static byte[] rawMime(MimeMessage message) throws IOException, MessagingException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    message.writeTo(out);
-    return out.toByteArray();
   }
 
   private static byte[] sha256(byte[] content) {

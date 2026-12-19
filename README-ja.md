@@ -36,7 +36,7 @@ Gradle（`build.gradle`）：
 
 ```groovy
 dependencies {
-  testImplementation 'io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.1'
+  testImplementation 'io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.2.0'
 }
 ```
 
@@ -44,7 +44,7 @@ Gradle の Kotlin DSL（`build.gradle.kts`）：
 
 ```kotlin
 dependencies {
-  testImplementation("io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.1")
+  testImplementation("io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.2.0")
 }
 ```
 
@@ -54,7 +54,7 @@ Maven（`pom.xml`）：
 <dependency>
   <groupId>io.github.yukio0</groupId>
   <artifactId>greenmail-test-viewer-junit-jupiter</artifactId>
-  <version>0.1.1</version>
+  <version>0.2.0</version>
   <scope>test</scope>
 </dependency>
 ```
@@ -101,7 +101,7 @@ class SignupMailTest {
 
 ```groovy
 plugins {
-  id 'io.github.yukio0.greenmail-test-viewer' version '0.1.1'
+  id 'io.github.yukio0.greenmail-test-viewer' version '0.2.0'
 }
 ```
 
@@ -109,7 +109,7 @@ plugins {
 
 ```kotlin
 plugins {
-  id("io.github.yukio0.greenmail-test-viewer") version "0.1.1"
+  id("io.github.yukio0.greenmail-test-viewer") version "0.2.0"
 }
 ```
 
@@ -142,7 +142,7 @@ exec-maven-plugin で起動します。ルートのプロジェクトの `pom.xm
         <dependency>
           <groupId>io.github.yukio0</groupId>
           <artifactId>greenmail-test-viewer</artifactId>
-          <version>0.1.1</version>
+          <version>0.2.0</version>
         </dependency>
       </dependencies>
     </plugin>

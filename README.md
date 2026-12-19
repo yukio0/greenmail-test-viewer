@@ -52,7 +52,7 @@ Gradle (`build.gradle`):
 
 ```groovy
 dependencies {
-  testImplementation 'io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.1'
+  testImplementation 'io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.2.0'
 }
 ```
 
@@ -60,7 +60,7 @@ Gradle Kotlin DSL (`build.gradle.kts`):
 
 ```kotlin
 dependencies {
-  testImplementation("io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.1.1")
+  testImplementation("io.github.yukio0:greenmail-test-viewer-junit-jupiter:0.2.0")
 }
 ```
 
@@ -70,7 +70,7 @@ Maven (`pom.xml`):
 <dependency>
   <groupId>io.github.yukio0</groupId>
   <artifactId>greenmail-test-viewer-junit-jupiter</artifactId>
-  <version>0.1.1</version>
+  <version>0.2.0</version>
   <scope>test</scope>
 </dependency>
 ```
@@ -126,7 +126,7 @@ with the same version as the extension.
 
 ```groovy
 plugins {
-  id 'io.github.yukio0.greenmail-test-viewer' version '0.1.1'
+  id 'io.github.yukio0.greenmail-test-viewer' version '0.2.0'
 }
 ```
 
@@ -134,7 +134,7 @@ plugins {
 
 ```kotlin
 plugins {
-  id("io.github.yukio0.greenmail-test-viewer") version "0.1.1"
+  id("io.github.yukio0.greenmail-test-viewer") version "0.2.0"
 }
 ```
 
@@ -172,7 +172,7 @@ the viewer as its dependency, at the same version as the extension:
         <dependency>
           <groupId>io.github.yukio0</groupId>
           <artifactId>greenmail-test-viewer</artifactId>
-          <version>0.1.1</version>
+          <version>0.2.0</version>
         </dependency>
       </dependencies>
     </plugin>

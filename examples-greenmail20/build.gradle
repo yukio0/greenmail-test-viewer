@@ -1,0 +1,11 @@
+description = 'Example tests with GreenMail 2.0.x, which uses Jakarta Mail 2.0. Not published.'
+
+dependencies {
+  testImplementation platform(libs.junit.bom)
+  testImplementation project(':junit-jupiter')
+  testImplementation libs.greenmail20
+  testImplementation libs.greenmail20.junit5
+  testImplementation libs.junit.jupiter
+  testImplementation libs.assertj.core
+  testRuntimeOnly libs.junit.launcher
+}

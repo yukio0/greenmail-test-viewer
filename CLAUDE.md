@@ -5,11 +5,12 @@
 - Run Gradle on JDK 21: set `JAVA_HOME` to it. Spotless formats the Java code with
   google-java-format 2.0.0, which needs Gradle to run on Java 21.
 - The code is compiled with a JDK 21 toolchain for Java 11 (`--release 11`), as GreenMail 2.1 runs
-  on Java 11. The compiler rejects APIs newer than Java 11. Only `examples` targets Java 17, for
-  Spring.
-- Tests run on the Java version that their module targets: Java 11, or Java 17 for `examples` and
-  for the tests of `gradle-plugin`. `junit-jupiter` also runs its tests on Java 11, 17, 21 and 25
-  with other versions of JUnit and GreenMail. Gradle downloads the JDKs that are missing.
+  on Java 11. The compiler rejects APIs newer than Java 11. Only `examples-greenmail21` targets
+  Java 17, for Spring.
+- Tests run on the Java version that their module targets: Java 11, or Java 17 for
+  `examples-greenmail21` and for the tests of `gradle-plugin`. `junit-jupiter` also runs its tests
+  on Java 11, 17, 21 and 25 with other versions of JUnit and GreenMail. Gradle downloads the JDKs
+  that are missing.
 - Without JDK 21 on the machine: `docker compose run --rm dev ./gradlew build`.
 
 ## Modules
@@ -31,9 +32,13 @@
   `greenmailTestViewer` task starts the viewer of the same version. Its tests run builds with the
   oldest supported Gradle (8.0) and the current one, which take the viewer from a local Maven
   repository.
-- `examples`: example tests that use the extension. Not published. `failingExamples`,
-  `diffExamples` and `loadExamples` write records with failures, changing contents or many emails,
-  to try the viewer with.
+- `examples-greenmail21`: example tests that use the extension with GreenMail 2.1.x, also with
+  Spring. Not published. `failingExamples`, `diffExamples` and `loadExamples` write records with
+  failures, changing contents or many emails, to try the viewer with.
+- `examples-greenmail16` and `examples-greenmail20`: example tests with GreenMail 1.6.x, which uses
+  `javax.mail`, and with GreenMail 2.0.x, which uses Jakarta Mail 2.0. Not published. They run on
+  Java 11 without Spring, so that only the mail library of that GreenMail version is on their
+  classpath.
 
 ## Tests
 

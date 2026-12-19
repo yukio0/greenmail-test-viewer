@@ -15,7 +15,9 @@ services:
       - build-root:/workspace/build
       - build-junit-jupiter:/workspace/junit-jupiter/build
       - build-viewer:/workspace/viewer/build
-      - build-examples:/workspace/examples/build
+      - build-examples-greenmail16:/workspace/examples-greenmail16/build
+      - build-examples-greenmail20:/workspace/examples-greenmail20/build
+      - build-examples-greenmail21:/workspace/examples-greenmail21/build
       - build-gradle-plugin:/workspace/gradle-plugin/build
 
   # The viewer, serving the UI files from the source tree, so that reloading the page shows a
@@ -55,5 +57,7 @@ volumes:
   build-root:
   build-junit-jupiter:
   build-viewer:
-  build-examples:
+  build-examples-greenmail16:
+  build-examples-greenmail20:
+  build-examples-greenmail21:
   build-gradle-plugin:

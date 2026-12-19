@@ -13,5 +13,7 @@ rootProject.name = 'greenmail-test-viewer'
 
 include 'junit-jupiter'
 include 'viewer'
-include 'examples'
+include 'examples-greenmail16'
+include 'examples-greenmail20'
+include 'examples-greenmail21'
 include 'gradle-plugin'

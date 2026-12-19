@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,6 +29,23 @@ class ViewerMainTest {
                 + " JUnit configuration parameter greenmail.testviewer.viewer-url to"
                 + " http://127.0.0.1:3081, so that the links logged for failed tests open this"
                 + " viewer.");
+  }
+
+  @Test
+  void tellsTheUrlOfTheAddressThatTheViewerIsToListenOn() {
+    BindException e = new BindException("Address in use");
+
+    assertThat(ViewerMain.listenError("::1", 3080, e))
+        .startsWith("Could not listen on [::1]:3080: Address in use. ")
+        .contains(" to http://[0:0:0:0:0:0:0:1]:3081, ");
+    assertThat(ViewerMain.listenError("[::1]", 3080, e))
+        .startsWith("Could not listen on [::1]:3080: Address in use. ")
+        .contains(" to http://[0:0:0:0:0:0:0:1]:3081, ");
+    assertThat(ViewerMain.listenError("192.168.1.10", 3080, e))
+        .contains(" to http://192.168.1.10:3081, ");
+    // Like the URL that the viewer tells once it runs.
+    assertThat(ViewerMain.listenError("0.0.0.0", 3080, e)).contains(" to http://localhost:3081, ");
+    assertThat(ViewerMain.listenError("::", 3080, e)).contains(" to http://localhost:3081, ");
   }
 
   @Test
@@ -74,6 +92,16 @@ class ViewerMainTest {
         .isEqualTo("Could not listen on no-such-host:3080: Unknown host");
     assertThat(ViewerMain.listenError("127.0.0.1", 0, new BindException("Address in use")))
         .isEqualTo("Could not listen on 127.0.0.1:0: Address in use");
+  }
+
+  @Test
+  void tellsAboutHowLongNewRecordsTakeToBeFoundInWholeSecondsRoundedUp() {
+    assertThat(ViewerMain.noRecordsYet(Duration.ofSeconds(5)))
+        .isEqualTo(
+            "No records found yet. Run tests with @GreenMailTestViewer; new records are found"
+                + " within about 5 seconds.");
+    assertThat(ViewerMain.noRecordsYet(Duration.ofMillis(7900))).endsWith(" about 8 seconds.");
+    assertThat(ViewerMain.noRecordsYet(Duration.ofMillis(7001))).endsWith(" about 8 seconds.");
   }
 
   @Test

@@ -2,14 +2,25 @@
 // changes. The records are checked every few seconds, and the selection is kept in the hash of the
 // URL.
 import { ApiError, UnreachableError, api } from "./api.js";
-import { availableTab, renderDetail, renderDetailMeta } from "./detail.js";
+import { availableTab, renderDetail, renderDetailMeta, renderDiffTab } from "./detail.js";
 import { h, replace } from "./dom.js";
-import { formatDateTime, toErrorMessage } from "./format.js";
+import { countText, formatRunStart, toErrorMessage } from "./format.js";
 import { focusCard, renderList, scrollToNew } from "./list.js";
 import { setUpPaneResizers } from "./panes.js";
-import { ALL, failureCount, findNode, findSelection, findTest, renderTree } from "./tree.js";
+import { setUpSidePanels } from "./sidepanels.js";
+import {
+  ALL,
+  failureCount,
+  findNode,
+  findSelection,
+  findTest,
+  renderTree,
+  testResults,
+} from "./tree.js";
+import { readUrl, writeUrl } from "./url.js";
 
-const POLL_INTERVAL_MS = 3000;
+// The viewer checks the files twice a second, so new emails appear within about a second.
+const POLL_INTERVAL_MS = 1000;
 const TITLE = document.title;
 const SEARCH_DELAY_MS = 250;
 const ORDER_STORAGE_KEY = "greenmail-test-viewer.list-order";
@@ -22,15 +33,15 @@ const state = {
   revision: null,
   directories: [],
   problems: { count: 0, messages: [] },
-  problemsOpen: false,
-  runInfoOpen: false,
   runs: null,
   run: "",
   tree: null,
   selection: ALL,
   pendingNode: null,
-  // The test from a link that the extension logs, looked up at each refresh until it is found.
+  // The test from a link that the extension logs, looked up at each refresh until it is found, and
+  // the name of the run in which it failed.
   pendingTest: null,
+  pendingTestRun: null,
   awaitingTree: false,
   revealNode: false,
   collapsed: new Set(),
@@ -55,6 +66,12 @@ const state = {
   tab: "html",
   previewMode: "desktop",
   moreDetails: false,
+  // The Diff tab: the mails of other runs that the selected mail can be compared with, and the
+  // chosen one.
+  diff: noDiff(null),
+  // The mail to compare with from the URL, chosen once the mails to compare with are loaded.
+  pendingCompare: null,
+  ignoreVolatile: true,
 };
 
 const elements = {
@@ -81,14 +98,51 @@ const elements = {
   detail: byId("detail"),
 };
 
-const drawn = { runs: "", tree: "", messages: "", problems: "", runInfo: "", searched: "" };
-// Responses to requests that newer ones replaced are dropped.
-const requests = { refresh: 0, messages: 0, detail: 0 };
+const drawn = {
+  runs: "",
+  tree: "",
+  messages: "",
+  searched: "",
+  node: "",
+};
+const sidePanels = setUpSidePanels(elements, () => ({
+  problems: state.problems,
+  runs: state.runs,
+  run: state.run,
+}));
+// Responses to requests that newer ones replaced are dropped. The mails to compare with (diff) and
+// the chosen one (compared) are asked for apart, so that a choice does not drop the lists that a
+// new run updates.
+const requests = {
+  refresh: requestCounter(),
+  messages: requestCounter(),
+  detail: requestCounter(),
+  diff: requestCounter(),
+  compared: requestCounter(),
+};
+// How many times the records were checked for the selected mail. The mails to compare it with that
+// were asked for before the last check may be out of date.
+let recordChecks = 0;
 let listError = null;
 // The list that could not be loaded, which the next check of the records loads again.
 let failedList = null;
 // The page that "Show more" asked for, until a list with it is shown.
 let morePending = null;
+
+// Counts the requests of one kind. start() starts one and returns a function that tells whether it
+// is still the latest, and drop() makes the ones started so far out of date.
+function requestCounter() {
+  let latest = 0;
+  return {
+    start() {
+      const request = ++latest;
+      return () => request === latest;
+    },
+    drop() {
+      latest++;
+    },
+  };
+}
 
 function byId(id) {
   const element = document.getElementById(id);
@@ -101,12 +155,12 @@ function byId(id) {
 // Loads the runs, the tree and the list, and checks the selected mail. Returns false if a newer
 // refresh started, which renders instead.
 async function refresh() {
-  const request = ++requests.refresh;
-  requests.messages++;
+  const isLatest = requests.refresh.start();
+  requests.messages.drop();
   try {
-    return await refreshFor(request);
+    return await refreshFor(isLatest);
   } catch (error) {
-    if (request !== requests.refresh) {
+    if (!isLatest()) {
       return false;
     }
     state.revision = null;
@@ -114,11 +168,12 @@ async function refresh() {
   }
 }
 
-async function refreshFor(request) {
-  const [runs, shown] = await Promise.all([api.runs(), loadTree(state.run)]);
-  if (request !== requests.refresh) {
+async function refreshFor(isLatest) {
+  const [runs, latest] = await Promise.all([api.runs(), loadTree(state.run)]);
+  if (!isLatest()) {
     return false;
   }
+  let shown = latest;
   hideError();
   if (shown.run !== state.run) {
     state.run = shown.run;
@@ -126,13 +181,25 @@ async function refreshFor(request) {
     saveUrl(false);
   }
   state.runs = runs;
+  const link = runOfLink(shown.tree);
+  if (link?.run != null) {
+    shown = await loadTree(link.run);
+    if (!isLatest()) {
+      return false;
+    }
+    state.run = shown.run;
+  }
+  // Only now, so that a refresh that fails or is replaced while loading the run tries again.
+  if (link != null) {
+    state.pendingTestRun = null;
+  }
   state.tree = shown.tree;
-  resolveSelection();
+  resolveSelection(link?.source ?? null);
   drawRuns();
-  drawRunInfo();
+  sidePanels.drawRunInfo();
   drawTree();
   await loadListAndDetail({ list: true, detail: () => true });
-  if (request !== requests.refresh) {
+  if (!isLatest()) {
     return false;
   }
   keepSelectionInList();
@@ -150,15 +217,45 @@ async function loadTree(run) {
   }
 }
 
-function resolveSelection() {
+// The link to a failed test names the run in which it failed: the module of that run, and the run
+// to show on its own when the latest result of the test is from another run, such as after the
+// tests ran again. Until the run is read, and once it is no longer kept, the latest result is
+// shown.
+function runOfLink(tree) {
+  const name = state.pendingTestRun;
+  if (state.pendingTest == null || name == null || state.run !== "") {
+    return null;
+  }
+  const modules = state.runs?.modules ?? [];
+  for (const result of testResults(tree, state.pendingTest)) {
+    const module = modules.find((found) => found.id === result.source);
+    const run = module?.runs.find((found) => found.name === name);
+    if (run != null) {
+      return { source: result.source, run: run.id === result.runId ? null : run.id };
+    }
+  }
+  // A test that the latest results no longer show, such as a @TestFactory whose dynamic tests ran
+  // again, is shown in the run.
+  for (const module of modules) {
+    const run = module.runs.find((found) => found.name === name);
+    if (run != null) {
+      return { source: module.id, run: run.id };
+    }
+  }
+  return null;
+}
+
+// The module of the run that a link names, if known, as another module may have the same test.
+function resolveSelection(linkSource) {
   state.awaitingTree = false;
   if (state.pendingTest != null) {
-    const test = findTest(state.tree, state.pendingTest);
+    const test = findTest(state.tree, state.pendingTest, linkSource);
     if (test == null) {
       return;
     }
     state.selection = test;
     state.pendingTest = null;
+    state.pendingTestRun = null;
     state.pendingNode = null;
     state.revealNode = true;
     saveUrl(false);
@@ -180,7 +277,7 @@ function resolveSelection() {
 }
 
 async function loadMessages() {
-  const request = ++requests.messages;
+  const isLatest = requests.messages.start();
   const selection = state.selection;
   const context = currentListContext();
   const sameList = context === state.listContext;
@@ -205,14 +302,14 @@ async function loadMessages() {
       selected,
     });
   } catch (error) {
-    if (request !== requests.messages) {
+    if (!isLatest()) {
       return false;
     }
     failedList = { context, limit };
     listError = error;
     throw error;
   }
-  if (request !== requests.messages) {
+  if (!isLatest()) {
     return false;
   }
   failedList = null;
@@ -293,23 +390,38 @@ async function showMore() {
   await loadMessages();
 }
 
-async function selectMessage(id, push) {
+// Selects another mail, or none. The answers about the mails to compare the previous one with are
+// dropped, as they would take the comparison that the URL asks for the new one. The previous mail
+// asks for them again if it is shown again.
+function setMessageId(id) {
+  if (id === state.messageId) {
+    return;
+  }
   state.messageId = id;
+  requests.diff.drop();
+  requests.compared.drop();
+  state.diff = { ...state.diff, checks: null };
+}
+
+async function selectMessage(id, push) {
+  setMessageId(id);
+  state.pendingCompare = null;
   state.newIds.delete(id);
   saveUrl(push);
   drawList(true);
-  const request = ++requests.detail;
+  const isLatest = requests.detail.start();
   state.detail = { status: "loading" };
   drawDetail();
   const detail = await loadDetail(id);
-  if (request === requests.detail) {
+  if (isLatest()) {
     showDetail(detail);
+    await loadDiff();
   }
 }
 
 function clearMessage() {
-  state.messageId = null;
-  requests.detail++;
+  setMessageId(null);
+  requests.detail.drop();
   state.detail = { status: "none" };
   saveUrl(false);
   drawList(true);
@@ -345,28 +457,61 @@ async function loadDetail(id) {
     if (error instanceof ApiError && error.status === 404) {
       return { status: "gone" };
     }
-    const retry = error instanceof UnreachableError || (error instanceof ApiError && error.status === 503);
-    return { status: "error", error: toErrorMessage(error), retry };
+    return { status: "error", error: toErrorMessage(error), retry: canRetry(error) };
   }
+}
+
+function canRetry(error) {
+  return error instanceof UnreachableError || (error instanceof ApiError && error.status === 503);
 }
 
 function showDetail(detail) {
   state.detail = detail;
   if (detail.status === "loaded") {
     state.tab = availableTab(detail.message, state.preferredTab);
+    // A link to a comparison that the mail no longer has shows the mail.
+    if (state.tab !== "diff" && state.pendingCompare != null) {
+      state.pendingCompare = null;
+      saveUrl(false);
+    }
   }
   drawDetail();
   keepSelectionInList();
 }
 
+// Checks the selected mail again, and loads the mails to compare it with, which a new run may add
+// to.
 async function checkDetail() {
+  recordChecks++;
+  await checkMessage();
+  await loadDiff(true);
+}
+
+// A mail that is shown is loaded again only if its file was replaced, as loading a large one takes
+// long. Otherwise only what the records tell about it is, such as the result of its test, which is
+// written after its mails. A mail that cannot be checked is loaded again, which tells why.
+async function checkMessage() {
   const id = state.messageId;
   if (id == null) {
     return;
   }
-  const request = ++requests.detail;
+  const isLatest = requests.detail.start();
+  if (state.detail.status === "loaded") {
+    const record = await loadRecord(id);
+    if (!isLatest()) {
+      return;
+    }
+    if (record != null && record.fileVersion === state.detail.message.fileVersion) {
+      const message = { ...state.detail.message, ...record };
+      if (JSON.stringify(message) !== JSON.stringify(state.detail.message)) {
+        state.detail = { ...state.detail, message };
+        renderDetailMeta(elements.detail, message, detailView(), detailHandlers);
+      }
+      return;
+    }
+  }
   const detail = await loadDetail(id);
-  if (request !== requests.detail) {
+  if (!isLatest()) {
     return;
   }
   if (detail.status === "loaded" && state.detail.status === "loaded") {
@@ -384,6 +529,171 @@ async function checkDetail() {
   showDetail(detail);
 }
 
+async function loadRecord(id) {
+  try {
+    return await api.messageRecord(id);
+  } catch {
+    return null;
+  }
+}
+
+function noDiff(messageId) {
+  return {
+    messageId,
+    status: "none",
+    // The value of recordChecks when the mails to compare with were asked for, or null if they are
+    // to be asked for again.
+    checks: null,
+    counterparts: null,
+    error: null,
+    retry: false,
+    runId: null,
+    otherId: null,
+    other: { status: "none" },
+  };
+}
+
+// Loads the mails that the selected mail can be compared with while the Diff tab is shown, and the
+// chosen one. They are loaded again when forced, such as when the records change, and when the tab
+// is shown after they could not be loaded, after the records were checked while another tab was
+// shown, or after another mail was selected.
+async function loadDiff(force = false) {
+  const id = state.messageId;
+  if (id == null || state.tab !== "diff" || state.detail.status !== "loaded") {
+    return;
+  }
+  const sameMessage = state.diff.messageId === id;
+  const current =
+    sameMessage &&
+    (state.diff.status === "loading" || state.diff.status === "loaded") &&
+    state.diff.checks === recordChecks;
+  if (current && !force) {
+    return;
+  }
+  const isLatest = requests.diff.start();
+  const checks = recordChecks;
+  if (!sameMessage) {
+    state.diff = { ...noDiff(id), status: "loading", checks };
+    drawDiff();
+  }
+  let counterparts;
+  try {
+    counterparts = await api.counterparts(id);
+  } catch (error) {
+    if (!isLatest()) {
+      return;
+    }
+    // A deleted mail shows as gone in its detail. A comparison already shown stays until the viewer
+    // can be reached again, when the poll asks again for the mails to compare with.
+    if (
+      (error instanceof ApiError && error.status === 404) ||
+      (state.diff.status === "loaded" && canRetry(error))
+    ) {
+      return;
+    }
+    state.diff = {
+      ...noDiff(id),
+      status: "error",
+      error: toErrorMessage(error),
+      retry: canRetry(error),
+    };
+    drawDiff();
+    return;
+  }
+  if (!isLatest()) {
+    return;
+  }
+  // The mail compared with is loaded again only if its file was replaced, as the selected mail.
+  const loadedId = state.diff.other.status === "loaded" ? state.diff.otherId : null;
+  const loadedRecord = loadedId == null ? null : await loadRecord(loadedId);
+  if (!isLatest()) {
+    return;
+  }
+  const previous = state.diff;
+  const [runId, otherId] = chooseCompared(counterparts, previous);
+  const sameOther =
+    otherId === previous.otherId &&
+    (previous.other.status === "loaded" || previous.other.status === "gone");
+  // Until a replaced mail is loaded again, the comparison with it stays. One that was not found is
+  // asked for again, as its file may have been missing only while it was replaced.
+  const keepOther =
+    sameOther &&
+    previous.other.status === "loaded" &&
+    otherId === loadedId &&
+    loadedRecord?.fileVersion === previous.other.message.fileVersion;
+  state.diff = {
+    messageId: id,
+    status: "loaded",
+    checks,
+    counterparts,
+    error: null,
+    retry: false,
+    runId,
+    otherId,
+    other: sameOther ? previous.other : { status: otherId == null ? "none" : "loading" },
+  };
+  saveUrl(false);
+  const unchanged =
+    sameOther &&
+    previous.status === "loaded" &&
+    previous.runId === runId &&
+    JSON.stringify([previous.counterparts.runs, previous.counterparts.comparable]) ===
+      JSON.stringify([counterparts.runs, counterparts.comparable]);
+  if (!unchanged) {
+    drawDiff();
+  }
+  if (!keepOther && otherId != null) {
+    await loadCompared(otherId, requests.compared.start());
+  }
+}
+
+// The mail from the URL, else the one chosen before, else the one that the viewer suggests.
+function chooseCompared(counterparts, previous) {
+  const runOf = (messageId) =>
+    counterparts.runs.find((run) => run.messages.some((message) => message.id === messageId));
+  const pending = state.pendingCompare;
+  state.pendingCompare = null;
+  for (const messageId of [pending, previous.otherId]) {
+    const run = messageId == null ? null : runOf(messageId);
+    if (run != null) {
+      return [run.id, messageId];
+    }
+  }
+  const run =
+    counterparts.runs.find((found) => found.id === counterparts.suggestedRun) ??
+    counterparts.runs[0];
+  return run == null ? [null, null] : [run.id, run.suggested];
+}
+
+// The mails to compare with that are being asked for keep the choice, which replaces the one that
+// the URL asked for.
+async function selectCompared(runId, otherId) {
+  const isLatest = requests.compared.start();
+  state.pendingCompare = null;
+  state.diff = { ...state.diff, runId, otherId, other: { status: "loading" } };
+  saveUrl(false);
+  drawDiff();
+  await loadCompared(otherId, isLatest);
+}
+
+async function loadCompared(id, isLatest) {
+  const other = await loadDetail(id);
+  if (!isLatest() || state.diff.otherId !== id) {
+    return;
+  }
+  state.diff = { ...state.diff, other };
+  drawDiff();
+}
+
+function drawDiff() {
+  if (state.detail.status !== "loaded" || state.tab !== "diff") {
+    return;
+  }
+  if (!renderDiffTab(elements.detail, state.detail.message, detailView(), detailHandlers)) {
+    drawDetail();
+  }
+}
+
 // The content of the mail, to detect whether it changed; not its metadata, such as the result of
 // its test.
 function mailContent(message) {
@@ -399,50 +709,54 @@ function mailContent(message) {
 }
 
 function applyUrl() {
-  const params = new URLSearchParams(location.hash.slice(1));
-  state.run = params.get("run") ?? "";
-  state.pendingNode = params.get("node") ?? ALL.key;
-  state.pendingTest = params.get("test");
+  const url = readUrl();
+  state.run = url.run;
+  state.pendingNode = url.node;
+  state.pendingTest = url.test;
+  state.pendingTestRun = url.runName;
   state.awaitingTree = true;
-  state.failedOnly = params.get("failed") === "1";
-  const messageId = params.get("message");
+  state.failedOnly = url.failedOnly;
+  // A link to a comparison opens the Diff tab.
+  state.pendingCompare = url.compare;
+  if (state.pendingCompare != null) {
+    state.preferredTab = "diff";
+  }
+  const messageId = url.message;
   if (messageId !== state.messageId) {
-    state.messageId = messageId;
+    setMessageId(messageId);
     state.revealMessage = true;
     state.checkSelection = true;
-    requests.detail++;
+    requests.detail.drop();
     state.detail = { status: messageId == null ? "none" : "loading" };
     drawDetail();
+  } else if (
+    state.pendingCompare != null &&
+    state.detail.status === "loaded" &&
+    state.tab !== "diff"
+  ) {
+    // A link to a comparison of the mail already shown opens its Diff tab as well, and the check of
+    // the records that follows chooses the comparison. A mail without the tab is only shown.
+    showDetail(state.detail);
   }
 }
 
 function saveUrl(push) {
-  const params = new URLSearchParams();
-  if (state.run !== "") {
-    params.set("run", state.run);
-  }
-  const node = state.pendingNode ?? state.selection.key;
-  if (state.pendingTest != null) {
-    params.set("test", state.pendingTest);
-  } else if (node !== ALL.key) {
-    params.set("node", node);
-  }
-  if (state.messageId != null) {
-    params.set("message", state.messageId);
-  }
-  if (state.failedOnly) {
-    params.set("failed", "1");
-  }
-  const hash = params.toString();
-  if (hash === location.hash.slice(1)) {
-    return;
-  }
-  const url = hash === "" ? location.pathname + location.search : `#${hash}`;
-  if (push) {
-    history.pushState(null, "", url);
-  } else {
-    history.replaceState(null, "", url);
-  }
+  writeUrl(
+    {
+      run: state.run,
+      node: state.pendingNode ?? state.selection.key,
+      test: state.pendingTest,
+      runName: state.pendingTestRun,
+      message: state.messageId,
+      compare:
+        state.pendingCompare ??
+        (state.tab === "diff" && state.diff.messageId === state.messageId
+          ? state.diff.otherId
+          : null),
+      failedOnly: state.failedOnly,
+    },
+    push,
+  );
 }
 
 function drawRuns() {
@@ -458,8 +772,8 @@ function drawRuns() {
       h("option", {
         value: run.id,
         text: [
-          `${formatDateTime(run.startedAt)}${run.finished ? "" : " (not finished)"}`,
-          run.mailCount === 1 ? "1 message" : `${run.mailCount} messages`,
+          formatRunStart(run),
+          countText(run.mailCount, "message"),
           run.failureCount > 0 ? `${run.failureCount} failed` : null,
         ]
           .filter((part) => part != null)
@@ -481,6 +795,7 @@ const treeHandlers = {
     state.selection = selection;
     state.pendingNode = null;
     state.pendingTest = null;
+    state.pendingTestRun = null;
     saveUrl(true);
     drawTree();
     elements.list.scrollTop = 0;
@@ -503,7 +818,8 @@ function drawTree() {
   document.title = failures > 0 ? `${failures} failed \u00b7 ${TITLE}` : TITLE;
   elements.failedOnly.setAttribute("aria-pressed", String(state.failedOnly));
   // Stays enabled while pressed, so that the filter can be turned off when the failures are gone.
-  elements.failedOnly.disabled = failures === 0 && !state.failedOnly;
+  // aria-disabled, as a button that becomes disabled loses the focus.
+  elements.failedOnly.setAttribute("aria-disabled", String(failures === 0 && !state.failedOnly));
   const json = JSON.stringify([
     state.tree?.modules,
     state.selection.key,
@@ -526,9 +842,13 @@ function drawTree() {
   );
   if (state.revealNode) {
     state.revealNode = false;
-    elements.tree.querySelector('[role="treeitem"][aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    elements.tree
+      .querySelector('[role="treeitem"][aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
   }
-  if (state.detail.status === "none") {
+  // The test or class shown is drawn again only if it changed, so that the text selected in it
+  // stays.
+  if (state.detail.status === "none" && shownWithoutMail(detailView()) !== drawn.node) {
     drawDetail();
   }
 }
@@ -545,8 +865,15 @@ function drawList(force = false) {
   elements.listCount.textContent = String(state.total);
   elements.listOrder.textContent = state.newestFirst ? "Newest first" : "Oldest first";
   const messages = state.messages;
-  const newIds = messages.filter((message) => state.newIds.has(message.id)).map((message) => message.id);
+  const newIds = messages
+    .filter((message) => state.newIds.has(message.id))
+    .map((message) => message.id);
   elements.listNew.textContent = `${newIds.length} new`;
+  // The button goes with the last of its mails, such as when their records are deleted, and the
+  // focus then moves to the next button.
+  if (newIds.length === 0 && document.activeElement === elements.listNew) {
+    elements.listOrder.focus();
+  }
   elements.listNew.hidden = newIds.length === 0;
   const searched = searchedFolders();
   const json = JSON.stringify([
@@ -583,7 +910,23 @@ const detailHandlers = {
   onTab: (tab) => {
     state.preferredTab = tab;
     state.tab = tab;
+    state.pendingCompare = null;
     drawDetail();
+    saveUrl(false);
+    loadDiff().catch(showFailure);
+  },
+  onCompareRun: (runId) => {
+    const run = state.diff.counterparts?.runs.find((found) => found.id === runId);
+    if (run != null) {
+      selectCompared(run.id, run.suggested).catch(showFailure);
+    }
+  },
+  onCompareMessage: (messageId) => {
+    selectCompared(state.diff.runId, messageId).catch(showFailure);
+  },
+  onIgnoreVolatile: (ignore) => {
+    state.ignoreVolatile = ignore;
+    drawDiff();
   },
   onPreviewMode: (mode) => {
     state.previewMode = mode;
@@ -614,6 +957,8 @@ function detailView() {
     tab: state.tab,
     previewMode: state.previewMode,
     moreDetails: state.moreDetails,
+    diff: state.diff,
+    ignoreVolatile: state.ignoreVolatile,
     node: none ? findNode(state.tree, state.selection) : null,
     searched: none ? searchedFolders() : null,
   };
@@ -626,7 +971,13 @@ function drawDetail() {
     state.detail.status !== "none" || view.node != null || view.searched != null,
   );
   drawn.searched = JSON.stringify(view.searched);
+  drawn.node = shownWithoutMail(view);
   renderDetail(elements.detail, state.detail, view, detailHandlers);
+}
+
+// What the detail shows when no mail is selected, to tell whether it changed.
+function shownWithoutMail(view) {
+  return JSON.stringify([view.node, view.searched]);
 }
 
 // Storage may be blocked, and the order is then not kept.
@@ -641,93 +992,7 @@ function loadNewestFirst() {
 function saveNewestFirst(newestFirst) {
   try {
     localStorage.setItem(ORDER_STORAGE_KEY, newestFirst ? "newest" : "oldest");
-  } catch {
-  }
-}
-
-function drawProblems() {
-  const { count, messages } = state.problems;
-  const open = state.problemsOpen && count > 0;
-  const active = document.activeElement;
-  const focused = elements.problemsButton === active || elements.problemsPanel.contains(active);
-  elements.problemsButton.hidden = count === 0;
-  elements.problemsButton.textContent = count === 1 ? "1 read problem" : `${count} read problems`;
-  elements.problemsButton.setAttribute("aria-expanded", String(open));
-  elements.problemsPanel.hidden = !open;
-  // The last problem was removed together with its button and panel, so the focus moves to the next
-  // button.
-  if (focused && count === 0) {
-    elements.runInfoButton.focus();
-  }
-  const json = JSON.stringify(state.problems);
-  if (json === drawn.problems) {
-    return;
-  }
-  drawn.problems = json;
-  replacePanel(
-    elements.problemsPanel,
-    panelHeader("Some records could not be read", PANELS.problems),
-    h("p", {
-      text: "The viewer reads them again when they change. Its log has the same messages.",
-    }),
-    h("ul", { className: "problems-list" }, messages.map((message) => h("li", null, h("code", { text: message })))),
-    count > messages.length
-      ? h("p", { text: `And ${count - messages.length} more. See the viewer's log.` })
-      : null,
-  );
-}
-
-function drawRunInfo() {
-  const open = state.runInfoOpen;
-  elements.runInfoButton.setAttribute("aria-expanded", String(open));
-  elements.runInfoPanel.hidden = !open;
-  const json = JSON.stringify([state.runs, state.run]);
-  if (!open || json === drawn.runInfo) {
-    return;
-  }
-  drawn.runInfo = json;
-  const modules = state.runs?.modules ?? [];
-  const shown = [];
-  for (const module of modules) {
-    const run =
-      state.run === "" ? module.runs[0] : module.runs.find((found) => found.id === state.run);
-    if (run != null) {
-      shown.push(runInfo(module, run, modules.length > 1));
-    }
-  }
-  replacePanel(
-    elements.runInfoPanel,
-    panelHeader(state.run === "" ? "Latest runs" : "Run", PANELS.runInfo),
-    shown.length > 0 ? shown : h("p", { text: "No runs yet." }),
-  );
-}
-
-function runInfo(module, run, withModule) {
-  const unknown = "(unknown)";
-  const items = [
-    ["Started", formatDateTime(run.startedAt)],
-    ["Finished", run.finished ? formatDateTime(run.finishedAt) : "Not finished"],
-    ["Tests", String(run.testCount)],
-    ["Messages", String(run.mailCount)],
-    ["Failures", String(run.failureCount)],
-    ["Java", run.javaVersion ?? unknown],
-    ["GreenMail", run.greenMailVersion ?? unknown],
-    ["Process ID", run.pid != null ? String(run.pid) : unknown],
-    ["Working directory", run.workingDirectory ?? unknown, "path"],
-    ["Records", `${module.path}/runs/${run.name}`, "path"],
-  ];
-  return h(
-    "section",
-    { className: "run-info" },
-    withModule ? h("h3", { text: module.name }) : null,
-    h(
-      "dl",
-      null,
-      items.map(([label, value, kind]) =>
-        h("div", null, h("dt", { text: label }), h("dd", { className: kind, text: value })),
-      ),
-    ),
-  );
+  } catch {}
 }
 
 function showError(message, source = "") {
@@ -773,7 +1038,7 @@ async function poll() {
     }
     state.directories = status.directories ?? [];
     state.problems = status.problems ?? { count: 0, messages: [] };
-    drawProblems();
+    sidePanels.drawProblems();
     if (state.tree != null) {
       drawList();
       if (JSON.stringify(detailView().searched) !== drawn.searched) {
@@ -791,6 +1056,16 @@ async function poll() {
         list: failedList != null,
         detail: () => state.detail.status === "error" && state.detail.retry === true,
       });
+      // The mails to compare with are asked for again if they could not be loaded, or if they were
+      // not loaded since the records were last checked.
+      const diff = state.diff;
+      if (
+        (diff.status === "error" && diff.retry) ||
+        (diff.other.status === "error" && diff.other.retry) ||
+        (diff.status === "loaded" && diff.checks !== recordChecks)
+      ) {
+        await loadDiff(true);
+      }
     }
   } catch (error) {
     if (error instanceof ApiError) {
@@ -805,77 +1080,17 @@ async function poll() {
 
 elements.runSelect.addEventListener("change", () => {
   state.run = elements.runSelect.value;
+  // A run chosen while a link waits for its test is kept.
+  state.pendingTestRun = null;
   state.pendingNode = state.selection.key;
   saveUrl(true);
   refresh().catch(showFailure);
 });
 
-const PANELS = {
-  runInfo: {
-    isOpen: () => state.runInfoOpen,
-    setOpen: (open) => {
-      state.runInfoOpen = open;
-    },
-    draw: drawRunInfo,
-    button: elements.runInfoButton,
-    element: elements.runInfoPanel,
-  },
-  problems: {
-    isOpen: () => state.problemsOpen,
-    setOpen: (open) => {
-      state.problemsOpen = open;
-    },
-    draw: drawProblems,
-    button: elements.problemsButton,
-    element: elements.problemsPanel,
-  },
-};
-
-// The page scrolls to an opened panel. A closed panel returns the focus to its button if the focus
-// was inside it.
-function setPanelOpen(panel, open, focusButton = false) {
-  const active = document.activeElement;
-  const focused = panel.element.contains(active) || panel.button === active;
-  panel.setOpen(open);
-  panel.draw();
-  if (open) {
-    const area = elements.sidePanels;
-    area.scrollTop += panel.element.getBoundingClientRect().top - area.getBoundingClientRect().top;
-  } else if (focused || focusButton) {
-    panel.button.focus();
-  }
-}
-
-function panelHeader(title, panel) {
-  return h(
-    "div",
-    { className: "panel-header" },
-    h("h2", { text: title }),
-    h("button", {
-      type: "button",
-      className: "button button-secondary button-small",
-      text: "Close",
-      onClick: () => setPanelOpen(panel, false, true),
-    }),
-  );
-}
-
-// Redraws a panel, keeping the focus on its Close button if it was in the panel.
-function replacePanel(element, ...children) {
-  const focused = element.contains(document.activeElement);
-  replace(element, ...children);
-  if (focused) {
-    element.querySelector(".panel-header button")?.focus({
-      preventScroll: true,
-    });
-  }
-}
-
-for (const panel of Object.values(PANELS)) {
-  panel.button.addEventListener("click", () => setPanelOpen(panel, !panel.isOpen()));
-}
-
 elements.failedOnly.addEventListener("click", () => {
+  if (elements.failedOnly.getAttribute("aria-disabled") === "true") {
+    return;
+  }
   state.failedOnly = !state.failedOnly;
   saveUrl(false);
   drawTree();
@@ -921,11 +1136,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.target === elements.search) {
     return;
   }
-  for (const panel of Object.values(PANELS)) {
-    if (panel.isOpen()) {
-      setPanelOpen(panel, false);
-    }
-  }
+  sidePanels.closeAll();
 });
 
 window.addEventListener("popstate", () => {

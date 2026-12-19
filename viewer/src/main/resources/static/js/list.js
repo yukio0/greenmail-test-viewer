@@ -1,19 +1,24 @@
 // The mail list of the selected node of the tree.
 import { h, replace } from "./dom.js";
 import {
-  className,
+  countText,
   formatDateTime,
   formatRecipients,
   formatShortDateTime,
-  isFailure,
-  qualifiedTestName,
+  isFailureOrAborted,
   resultMarker,
+  senderName,
 } from "./format.js";
 
 export function renderList(container, messages, view, handlers) {
   const focused = container.querySelector(".message-card:focus");
   const focusedId = focused?.dataset.id ?? null;
-  const terms = view.query.toLowerCase().split(/\s+/).filter((term) => term !== "");
+  const moreFocused = container.querySelector(".list-more button:focus") != null;
+  const terms = view.query
+    .normalize("NFC")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((term) => term !== "");
   const scrollTop = container.scrollTop;
   const anchor = topCard(container);
   if (messages.length === 0) {
@@ -41,7 +46,13 @@ export function renderList(container, messages, view, handlers) {
           h(
             "li",
             null,
-            card(message, message.id === view.messageId, view.newIds.has(message.id), terms, handlers),
+            card(
+              message,
+              message.id === view.messageId,
+              view.newIds.has(message.id),
+              terms,
+              handlers,
+            ),
           ),
         ),
       ),
@@ -73,6 +84,9 @@ export function renderList(container, messages, view, handlers) {
     if (focusedId != null) {
       current.focus({ preventScroll: true });
     }
+  }
+  if (moreFocused) {
+    container.querySelector(".list-more button")?.focus({ preventScroll: true });
   }
   if (view.reveal) {
     selected?.scrollIntoView({ block: "nearest" });
@@ -143,10 +157,7 @@ function onKeydown(event, handlers) {
 function card(message, selected, isNew, terms, handlers) {
   const attachments = message.attachmentCount;
   // Passing is expected, so only the other results are marked.
-  const result =
-    isFailure(message.testResult) || message.testResult === "aborted"
-      ? resultMarker(message.testResult)
-      : null;
+  const result = isFailureOrAborted(message.testResult) ? resultMarker(message.testResult) : null;
   return h(
     "button",
     {
@@ -173,7 +184,9 @@ function card(message, selected, isNew, terms, handlers) {
     h(
       "span",
       { className: "message-test" },
-      result != null ? h("span", { className: `marker ${result.className}`, text: result.label }) : null,
+      result != null
+        ? h("span", { className: `marker ${result.className}`, text: result.label })
+        : null,
       marked(sentBy(message), terms),
     ),
     message.preview != null
@@ -193,7 +206,7 @@ function card(message, selected, isNew, terms, handlers) {
 }
 
 function attachmentCount(count) {
-  const words = count === 1 ? "1 attachment" : `${count} attachments`;
+  const words = countText(count, "attachment");
   return h(
     "span",
     { className: "message-attachments", title: words },
@@ -202,17 +215,24 @@ function attachmentCount(count) {
   );
 }
 
-function marked(text, terms) {
+function marked(original, terms) {
   if (terms.length === 0) {
-    return text;
+    return original;
   }
+  // Composed as the server composes the texts that it searches, so that a character written as a
+  // letter and a combining mark is marked like the single character.
+  const text = original.normalize("NFC");
   const lower = text.toLowerCase();
   // Some characters, such as U+0130, become longer in lower case, which shifts the positions after
   // them.
   const places = lower.length === text.length ? null : placesInText(text);
   const ranges = [];
   for (const term of terms) {
-    for (let index = lower.indexOf(term); index >= 0; index = lower.indexOf(term, index + term.length)) {
+    for (
+      let index = lower.indexOf(term);
+      index >= 0;
+      index = lower.indexOf(term, index + term.length)
+    ) {
       const end = index + term.length;
       ranges.push(places == null ? [index, end] : [places.start[index], places.end[end - 1]]);
     }
@@ -247,14 +267,8 @@ function placesInText(text) {
 }
 
 export function sentBy(message) {
-  switch (message.phase) {
-    case "test":
-      return qualifiedTestName(message);
-    case "outsideTest":
-      return `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}`;
-    case "ambiguous":
-      return `(Ambiguous) Possible tests: ${message.candidates.map(qualifiedTestName).join(", ")}`;
-    default:
-      return "(Outside test classes)";
-  }
+  const sender = senderName(message);
+  return message.phase === "ambiguous"
+    ? `${sender} Possible senders: ${message.candidates.map(senderName).join(", ")}`
+    : sender;
 }

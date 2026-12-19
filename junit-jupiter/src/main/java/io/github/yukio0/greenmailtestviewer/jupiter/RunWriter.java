@@ -6,6 +6,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -48,7 +49,10 @@ final class RunWriter {
 
   static final int FORMAT_VERSION = 1;
   static final String MARKER_FILE_NAME = "greenmail-test-viewer.json";
+  static final String RUN_FILE_NAME = "run.json";
   static final String LOCK_FILE_NAME = "run.lock";
+  static final String TESTS_DIRECTORY_NAME = "tests";
+  static final String MESSAGES_DIRECTORY_NAME = "messages";
   static final String RUNS_LOCK_FILE_NAME = ".lock";
 
   private static final Logger LOGGER = System.getLogger(RunWriter.class.getName());
@@ -130,7 +134,7 @@ final class RunWriter {
       } else {
         LOGGER.log(
             Level.WARNING,
-            "Old runs in {0} are not deleted because file locking is not supported there.",
+            "Old runs in {0} are not deleted because the files there could not be locked.",
             runsDirectory);
       }
       return writer;
@@ -144,8 +148,8 @@ final class RunWriter {
       if (lockChannel != null) {
         RUNS_IN_PROGRESS.add(realPath(runDirectory));
       }
-      Files.createDirectories(runDirectory.resolve("tests"));
-      Files.createDirectories(runDirectory.resolve("messages"));
+      Files.createDirectories(runDirectory.resolve(TESTS_DIRECTORY_NAME));
+      Files.createDirectories(runDirectory.resolve(MESSAGES_DIRECTORY_NAME));
 
       Map<String, Object> runJson = new LinkedHashMap<>();
       runJson.put("formatVersion", FORMAT_VERSION);
@@ -154,7 +158,7 @@ final class RunWriter {
       runJson.put("workingDirectory", Path.of("").toAbsolutePath().toString());
       runJson.put("javaVersion", System.getProperty("java.version"));
       runJson.put("greenMailVersion", greenMailVersion());
-      writeAtomically(runDirectory.resolve("run.json"), Json.write(runJson));
+      writeAtomically(runDirectory.resolve(RUN_FILE_NAME), Json.write(runJson));
       return new RunWriter(runDirectory, runJson, lockChannel);
     } catch (IOException | RuntimeException e) {
       abandon(runDirectory, lockChannel, e);
@@ -198,7 +202,7 @@ final class RunWriter {
       if (lock != null) {
         return channel;
       }
-    } catch (IOException | UnsupportedOperationException e) {
+    } catch (IOException | UnsupportedOperationException | OverlappingFileLockException e) {
     }
     channel.close();
     return null;
@@ -220,7 +224,9 @@ final class RunWriter {
       try {
         channel.lock();
         return new RunsLock(channel);
-      } catch (IOException | UnsupportedOperationException e) {
+      } catch (IOException | UnsupportedOperationException | OverlappingFileLockException e) {
+        // Overlapping when a copy of the extension that another class loader loaded holds the
+        // lock: Java refuses a second lock in the same JVM rather than waiting for it.
         channel.close();
         return new RunsLock(null);
       }
@@ -240,7 +246,7 @@ final class RunWriter {
 
   void writeMail(MailOwner owner, ReceivedMail mail) throws IOException {
     String name = fileName(messageSequence.incrementAndGet());
-    Path messages = runDirectory.resolve("messages");
+    Path messages = runDirectory.resolve(MESSAGES_DIRECTORY_NAME);
     writeAtomically(messages.resolve(name + ".eml"), mail.rawMime());
 
     Map<String, Object> json = new LinkedHashMap<>();
@@ -278,7 +284,8 @@ final class RunWriter {
 
   private void writeTestRecord(Map<String, Object> json) throws IOException {
     String name = fileName(testSequence.incrementAndGet());
-    writeAtomically(runDirectory.resolve("tests").resolve(name + ".json"), Json.write(json));
+    writeAtomically(
+        runDirectory.resolve(TESTS_DIRECTORY_NAME).resolve(name + ".json"), Json.write(json));
   }
 
   // ASCII digits regardless of the default locale.
@@ -295,7 +302,7 @@ final class RunWriter {
     }
     try {
       runJson.put("finishedAt", timestamp(now()));
-      writeAtomically(runDirectory.resolve("run.json"), Json.write(runJson));
+      writeAtomically(runDirectory.resolve(RUN_FILE_NAME), Json.write(runJson));
     } finally {
       RUNS_IN_PROGRESS.remove(realRunDirectory);
       if (lockChannel != null) {

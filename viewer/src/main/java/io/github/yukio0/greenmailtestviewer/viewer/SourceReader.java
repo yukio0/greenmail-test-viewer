@@ -1,6 +1,7 @@
 package io.github.yukio0.greenmailtestviewer.viewer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
 import java.nio.file.Files;
@@ -42,7 +43,7 @@ final class SourceReader {
     this.id = id;
     this.found = found;
     this.mailReader = mailReader;
-    this.files = new RecordFileReader(mapper, warnings, readAhead);
+    this.files = new RecordFileReader(found.directory(), mapper, warnings, readAhead);
   }
 
   String id() {
@@ -67,6 +68,13 @@ final class SourceReader {
 
   List<String> problems() {
     return problems;
+  }
+
+  /** Has the next scan read a mail again, if it is one of this output directory. */
+  void readAgain(MailRecord mail) {
+    for (RunReader run : runs.values()) {
+      run.readAgain(mail);
+    }
   }
 
   boolean scan() {

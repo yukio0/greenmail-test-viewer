@@ -85,7 +85,7 @@ class DeliveryRecorderTest {
     GreenMailUser user = greenMail.getUserManager().getUserByEmail("to@example.com");
     MailFolder inbox = greenMail.getManagers().getImapHostManager().getInbox(user);
     StoredMessage stored = inbox.getMessages().get(0);
-    DeliveryRecorder.Copy copy = recorder.copiesIn(inbox).get(stored.getUid());
+    DeliveryRecorder.Copy copy = recorder.copiesIn(recorder.inboxOf(inbox)).get(stored.getUid());
     Field message = DeliveryRecorder.Copy.class.getDeclaredField("message");
     message.setAccessible(true);
     assertThat(((SoftReference<?>) message.get(copy)).get()).isSameAs(stored.getMimeMessage());

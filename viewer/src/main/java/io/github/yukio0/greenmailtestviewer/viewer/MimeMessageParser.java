@@ -41,11 +41,12 @@ final class MimeMessageParser {
   ParsedMail parse(MimeMessage message) {
     State state = new State(id -> true);
     PartTree partTree = collectPart(message, state, "message");
-    String htmlBody = nonBlank(state.bodies.htmlBody);
+    FoundBodies bodies = state.bodies.withMailBodies();
+    String htmlBody = nonBlank(bodies.htmlBody);
     return new ParsedMail(
-        textBody(state),
+        textBody(bodies),
         htmlBody,
-        htmlBody == null ? null : state.bodies.htmlPath,
+        htmlBody == null ? null : bodies.htmlPath,
         state.parts,
         partTree,
         state.attachments);
@@ -54,7 +55,8 @@ final class MimeMessageParser {
   Bodies parseBodies(MimeMessage message) {
     State state = new State(id -> false);
     collectPart(message, state, "message");
-    return new Bodies(textBody(state), nonBlank(state.bodies.htmlBody), state.attachmentCount());
+    FoundBodies bodies = state.bodies.withMailBodies();
+    return new Bodies(textBody(bodies), nonBlank(bodies.htmlBody), state.attachmentCount());
   }
 
   ParsedAttachment findAttachment(MimeMessage message, String attachmentId) {
@@ -63,9 +65,9 @@ final class MimeMessageParser {
     return state.attachments.isEmpty() ? null : state.attachments.get(0);
   }
 
-  private static String textBody(State state) {
-    String textBody = nonBlank(state.bodies.textBody);
-    return textBody != null ? textBody : nonBlank(state.bodies.otherTextBody);
+  private static String textBody(FoundBodies bodies) {
+    String textBody = nonBlank(bodies.textBody);
+    return textBody != null ? textBody : nonBlank(bodies.otherTextBody);
   }
 
   private PartTree collectPart(Part part, State state, String path) {
@@ -119,6 +121,9 @@ final class MimeMessageParser {
       Multipart multipart, State state, String path, Part owner) {
     boolean related = matchesMimeType(owner, "multipart/related");
     boolean digest = matchesMimeType(owner, "multipart/digest");
+    // The parts of a multipart/mixed, and of a multipart of a kind not known here, are shown one
+    // after another (RFC 2046), whereas those of an alternative are the same text.
+    boolean joinsTexts = !related && !matchesMimeType(owner, "multipart/alternative");
     String rootContentId = related ? startContentId(owner) : null;
     List<PartTree> children = new ArrayList<>();
     int count;
@@ -142,25 +147,55 @@ final class MimeMessageParser {
     int root = related ? rootIndex(parts, rootContentId) : -1;
     FoundBodies bodies = state.takeBodies();
     List<FoundBodies> found = new ArrayList<>();
+    boolean[] mails = new boolean[parts.size()];
     for (int i = 0; i < parts.size(); i++) {
       children.add(collectPart(parts.get(i), state, paths.get(i), i == root));
       found.add(state.takeBodies());
+      mails[i] = matchesMimeType(parts.get(i), "message/rfc822");
     }
     if (root >= 0) {
       bodies.fillFrom(found.get(root));
     }
-    for (int i = 0; i < found.size(); i++) {
-      if (i == root) {
-        continue;
+    // A mail in it, such as a forwarded one, has bodies of its own, which are taken only for the
+    // bodies that the other parts do not have, also when the mail is in a multipart in it.
+    if (joinsTexts) {
+      // Each other part shows its plain text, or else its text of another type, such as
+      // text/markdown, which is shown as plain text too (RFC 2046).
+      for (int i = 0; i < found.size(); i++) {
+        FoundBodies part = found.get(i);
+        if (!mails[i]) {
+          String text = part.textBody != null ? part.textBody : part.otherTextBody;
+          bodies.textBody = joinLines(bodies.textBody, text);
+          part.textBody = null;
+          part.otherTextBody = null;
+        }
       }
-      FoundBodies other = found.get(i);
-      if (related) {
-        other.otherTextBody = null;
+    }
+    for (boolean ofMails : new boolean[] {false, true}) {
+      for (int i = 0; i < found.size(); i++) {
+        if (i == root || mails[i] != ofMails) {
+          continue;
+        }
+        FoundBodies other = found.get(i);
+        if (related) {
+          other.dropOtherTextBodies();
+        }
+        if (ofMails) {
+          bodies.fillFromMail(other);
+        } else {
+          bodies.fillFrom(other);
+        }
       }
-      bodies.fillFrom(other);
     }
     state.bodies = bodies;
     return children;
+  }
+
+  private static String joinLines(String first, String second) {
+    if (first == null || second == null) {
+      return first == null ? second : first;
+    }
+    return first.endsWith("\n") ? first + second : first + "\n" + second;
   }
 
   // A part of a multipart/digest without a type is a mail (RFC 2046), which Jakarta Mail would read
@@ -220,7 +255,8 @@ final class MimeMessageParser {
 
   private PartTree collectTextPart(
       Part part, State state, String path, boolean isHtml, Object content) {
-    String text = bodyText(part, content);
+    // A blank part is no body, so that it does not hide the text of the parts after it.
+    String text = nonBlank(bodyText(part, content));
     MailPart mailPart = recordPart(part, state, path);
     if (text != null) {
       if (isHtml) {
@@ -238,8 +274,7 @@ final class MimeMessageParser {
   private PartTree collectOtherTextPart(Part part, State state, String path, Object content) {
     MailPart mailPart = recordPart(part, state, path);
     if (state.bodies.otherTextBody == null) {
-      state.bodies.otherTextBody =
-          textContent(content, charsetParameter(effectiveContentType(part)));
+      state.bodies.otherTextBody = nonBlank(bodyText(part, content));
     }
     return new PartTree(mailPart, List.of());
   }
@@ -333,10 +368,6 @@ final class MimeMessageParser {
     return !(part instanceof Message) && Part.ATTACHMENT.equalsIgnoreCase(safeDisposition(part));
   }
 
-  private static String textContent(Object content) {
-    return textContent(content, null);
-  }
-
   // UTF-8 for a body without a known charset, which Jakarta Mail would read as US-ASCII.
   private static String bodyText(Part part, Object content) {
     String charset = charsetParameter(effectiveContentType(part));
@@ -346,7 +377,7 @@ final class MimeMessageParser {
     try (InputStream input = part.getInputStream()) {
       return new String(input.readAllBytes(), charsetOrUtf8(charset));
     } catch (Exception e) {
-      return textContent(content);
+      return textContent(content, charset);
     }
   }
 
@@ -384,11 +415,18 @@ final class MimeMessageParser {
     }
   }
 
+  // From the start of the header when its parameters are broken, so that a broken attachment is not
+  // read as a part of the body.
   private static String safeDisposition(Part part) {
     try {
       return part.getDisposition();
     } catch (Exception e) {
-      return null;
+      String[] header = safeHeader(part, "Content-Disposition");
+      if (header == null || header.length == 0) {
+        return null;
+      }
+      int separator = header[0].indexOf(';');
+      return nonBlank((separator < 0 ? header[0] : header[0].substring(0, separator)).trim());
     }
   }
 
@@ -577,7 +615,49 @@ final class MimeMessageParser {
 
     String htmlPath;
 
+    // The bodies of the mails in the part, such as a forwarded one, also of those in a multipart in
+    // it. They are kept apart from its own bodies, so that the mail that has the part takes them
+    // only for the bodies that it does not have.
+    private FoundBodies mailBodies;
+
+    /** Takes the bodies of a part that it does not have yet, and those of the mails in the part. */
     void fillFrom(FoundBodies other) {
+      fillOwnFrom(other);
+      if (other.mailBodies != null) {
+        mailBodies().fillOwnFrom(other.mailBodies);
+      }
+    }
+
+    /** Takes the bodies of a mail in it as the bodies of a mail. */
+    void fillFromMail(FoundBodies mail) {
+      mailBodies().fillOwnFrom(mail.withMailBodies());
+    }
+
+    /** Its own bodies, and for those that it has not, the bodies of the mails in it. */
+    FoundBodies withMailBodies() {
+      FoundBodies all = new FoundBodies();
+      all.fillOwnFrom(this);
+      if (mailBodies != null) {
+        all.fillOwnFrom(mailBodies);
+      }
+      return all;
+    }
+
+    void dropOtherTextBodies() {
+      otherTextBody = null;
+      if (mailBodies != null) {
+        mailBodies.otherTextBody = null;
+      }
+    }
+
+    private FoundBodies mailBodies() {
+      if (mailBodies == null) {
+        mailBodies = new FoundBodies();
+      }
+      return mailBodies;
+    }
+
+    private void fillOwnFrom(FoundBodies other) {
       if (textBody == null) {
         textBody = other.textBody;
       }

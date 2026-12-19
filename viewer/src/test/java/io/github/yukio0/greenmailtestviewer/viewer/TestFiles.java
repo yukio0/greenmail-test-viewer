@@ -77,6 +77,16 @@ final class TestFiles {
     }
   }
 
+  /** Links a file, or returns false where links to files need a privilege, as on Windows. */
+  static boolean fileLink(Path link, Path target) {
+    try {
+      Files.createSymbolicLink(link, target);
+      return true;
+    } catch (IOException | UnsupportedOperationException e) {
+      return false;
+    }
+  }
+
   private static Runnable deny(
       Path posixPath,
       Set<PosixFilePermission> posixPermissions,

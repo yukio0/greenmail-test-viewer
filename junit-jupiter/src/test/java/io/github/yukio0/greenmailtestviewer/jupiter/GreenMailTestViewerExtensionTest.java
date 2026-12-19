@@ -6,6 +6,7 @@ import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.yukio0.greenmailtestviewer.jupiter.RecordedRun.RecordedMail;
+import io.github.yukio0.greenmailtestviewer.jupiter.samples.AllDisabledPerClassSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.CustomDeliverySample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.DisabledFirstSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.InheritedAnnotationSample;
@@ -20,6 +21,8 @@ import io.github.yukio0.greenmailtestviewer.jupiter.samples.PausedDeliverySample
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.PerClassExtensionSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.PerMethodExtensionSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.PurgeDuringTestSample;
+import io.github.yukio0.greenmailtestviewer.jupiter.samples.PurgeInBeforeAllSample;
+import io.github.yukio0.greenmailtestviewer.jupiter.samples.PurgeInBeforeEachSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.RecipientsSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.SeparateSendsSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.SharedFirstSample;
@@ -112,12 +115,36 @@ class GreenMailTestViewerExtensionTest {
     }
 
     @Test
+    void mailsSentInBeforeAllAreRecordedWhenNoTestRuns() throws IOException {
+      RecordedRun run = runSamples(AllDisabledPerClassSample.class);
+
+      assertThat(run.mail("before all without tests").phase()).isEqualTo("outsideTest");
+      assertThat(run.test("disabled").path("result").asText()).isEqualTo("disabled");
+    }
+
+    @Test
     void mailsSentInBeforeEachBelongToTheTest() throws IOException {
       RecordedRun run = runSamples(StaticGreenMailSample.class);
 
       RecordedMail mail = run.mail("static before each first");
       assertThat(mail.phase()).isEqualTo("test");
       assertThat(mail.testMethod()).isEqualTo("first");
+    }
+
+    @Test
+    void mailsDeletedInBeforeAllAreStillRecordedOutsideOfTests() throws IOException {
+      RecordedRun run = runSamples(PurgeInBeforeAllSample.class);
+
+      assertThat(run.mail("purged in before all").phase()).isEqualTo("outsideTest");
+      assertThat(run.subjectsOf("sendsAfterThePurge")).containsExactly("sent by the test");
+    }
+
+    @Test
+    void mailsDeletedInBeforeEachAreStillRecordedForTheTest() throws IOException {
+      RecordedRun run = runSamples(PurgeInBeforeEachSample.class);
+
+      assertThat(run.subjectsOf("sendsAfterThePurge"))
+          .containsExactly("purged in before each", "sent by the test");
     }
 
     @Test
@@ -245,7 +272,7 @@ class GreenMailTestViewerExtensionTest {
         assertThat(mail.deliveredTo())
             .containsExactly("bcc@example.com", "cc@example.com", "to@example.com");
       } finally {
-        GreenMailTestViewerExtension.unwatchAll();
+        GreenMailFinder.unwatchAll();
         WatchedSample.Holder.GREEN_MAIL.stop();
       }
     }
@@ -319,7 +346,7 @@ class GreenMailTestViewerExtensionTest {
         assertThat(inTest.phase()).isEqualTo("test");
         assertThat(inTest.testMethod()).isEqualTo("sends");
       } finally {
-        GreenMailTestViewerExtension.unwatchAll();
+        GreenMailFinder.unwatchAll();
         WatchedSample.Holder.GREEN_MAIL.stop();
       }
     }
@@ -362,7 +389,7 @@ class GreenMailTestViewerExtensionTest {
         assertThat(run.test("sendsAndFails").path("result").asText()).isEqualTo("failed");
         assertThat(run.tests()).hasSize(1);
       } finally {
-        GreenMailTestViewerExtension.unwatchAll();
+        GreenMailFinder.unwatchAll();
         WatchedSample.Holder.GREEN_MAIL.stop();
       }
     }

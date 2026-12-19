@@ -3,8 +3,10 @@ package io.github.yukio0.greenmailtestviewer.viewer;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import com.microsoft.playwright.FrameLocator;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.BoundingBox;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
@@ -14,7 +16,8 @@ import org.junit.jupiter.api.Test;
 class HtmlPreviewScreenTest extends ScreenTestBase {
 
   private static final String PIXEL =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAA"
+          + "SUVORK5CYII=";
 
   private static final Pattern EMBEDDED_IMAGE = Pattern.compile("^url\\(\"data:image/png;base64,");
 
@@ -53,13 +56,27 @@ class HtmlPreviewScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void theButtonsOfThePreviewSizeAreAGroupNamedAfterIt() {
+    openNewsletter();
+    Locator sizes =
+        detail().getByRole(AriaRole.GROUP, new Locator.GetByRoleOptions().setName("Preview size"));
+
+    assertThat(sizes.getByRole(AriaRole.BUTTON)).hasCount(3);
+    Locator mobile =
+        sizes.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Mobile"));
+    mobile.click();
+    assertThat(mobile).hasAttribute("aria-pressed", "true");
+  }
+
+  @Test
   void showsTheBackgroundImagesOfTheMail() {
     FrameLocator preview = openNewsletter();
 
     assertThat(preview.locator("body")).hasCSS("background-image", EMBEDDED_IMAGE);
     assertThat(preview.locator("#attribute")).hasCSS("background-image", EMBEDDED_IMAGE);
     assertThat(preview.locator("#style")).hasCSS("background-image", EMBEDDED_IMAGE);
-    assertThat(detail().locator(".cid-images-status")).hasText("Resolved inline images: 4");
+    // One image, which the mail uses four times.
+    assertThat(detail().locator(".cid-images-status")).hasText("Resolved inline images: 1");
   }
 
   @Test

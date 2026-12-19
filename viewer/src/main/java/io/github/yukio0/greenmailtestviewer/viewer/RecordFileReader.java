@@ -2,6 +2,7 @@ package io.github.yukio0.greenmailtestviewer.viewer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.yukio0.greenmailtestviewer.viewer.OutputFiles.LinkedFileException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.file.AccessDeniedException;
@@ -26,12 +27,15 @@ import java.util.concurrent.Future;
  */
 final class RecordFileReader {
 
+  private final Path outputDirectory;
   private final ObjectMapper mapper;
   private final Warnings warnings;
   private final ExecutorService executor;
   private List<String> scanProblems = new ArrayList<>();
 
-  RecordFileReader(ObjectMapper mapper, Warnings warnings, ExecutorService executor) {
+  RecordFileReader(
+      Path outputDirectory, ObjectMapper mapper, Warnings warnings, ExecutorService executor) {
+    this.outputDirectory = outputDirectory;
     this.mapper = mapper;
     this.warnings = warnings;
     this.executor = executor;
@@ -59,12 +63,19 @@ final class RecordFileReader {
     warnings.warnOnce(key, message, parameters);
   }
 
+  /** The entries of a directory of the output directory, empty if it is a link. */
   List<Path> list(Path directory) {
     List<Path> entries = new ArrayList<>();
-    try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
-      for (Path entry : stream) {
-        entries.add(entry);
+    try {
+      OutputFiles.requireInside(outputDirectory, directory);
+      try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
+        for (Path entry : stream) {
+          entries.add(entry);
+        }
       }
+    } catch (LinkedFileException e) {
+      report("link:" + directory, OutputFiles.LINKED, directory);
+      return List.of();
     } catch (NoSuchFileException e) {
       return List.of();
     } catch (AccessDeniedException e) {
@@ -82,7 +93,9 @@ final class RecordFileReader {
   }
 
   void reportCannotRead(Path file, IOException e) {
-    if (e instanceof AccessDeniedException) {
+    if (e instanceof LinkedFileException) {
+      report("link:" + file, OutputFiles.LINKED, file);
+    } else if (e instanceof AccessDeniedException) {
       report("denied:" + file, RecordStore.PERMISSION_DENIED, file);
     } else {
       report(
@@ -206,9 +219,13 @@ final class RecordFileReader {
     }
   }
 
-  private static FileContent readFile(Path file) throws IOException {
+  Path outputDirectory() {
+    return outputDirectory;
+  }
+
+  private FileContent readFile(Path file) throws IOException {
     FileTime modified = lastModified(file);
-    return new FileContent(modified, Files.readAllBytes(file));
+    return new FileContent(modified, OutputFiles.read(outputDirectory, file));
   }
 
   static final class UnusableFileException extends Exception {

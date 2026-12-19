@@ -233,7 +233,8 @@ class GreenMailTestViewerPluginTest {
         "plugins {",
         "  id 'io.github.yukio0.greenmail-test-viewer'",
         "}",
-        "tasks.register('ciMails', io.github.yukio0.greenmailtestviewer.gradle.GreenMailTestViewerTask) {",
+        "tasks.register('ciMails',",
+        "    io.github.yukio0.greenmailtestviewer.gradle.GreenMailTestViewerTask) {",
         "  classpath = configurations.greenmailTestViewer",
         "  args '--help'",
         "}");
@@ -317,8 +318,8 @@ class GreenMailTestViewerPluginTest {
             + "\",\"finishedAt\":\"2026-11-01T10:00:02.000Z\",\"result\":\"passed\"}");
     Files.writeString(
         run.resolve("messages/000001.json"),
-        "{\"formatVersion\":1,\"testClass\":\"com.example.SignupTest\",\"testMethod\":\"sendsWelcome\","
-            + "\"displayName\":\"sendsWelcome()\",\"uniqueId\":\""
+        "{\"formatVersion\":1,\"testClass\":\"com.example.SignupTest\","
+            + "\"testMethod\":\"sendsWelcome\",\"displayName\":\"sendsWelcome()\",\"uniqueId\":\""
             + test
             + "\",\"phase\":\"test\",\"capturedAt\":\"2026-11-01T10:00:01.000Z\","
             + "\"deliveredTo\":[\"alice@example.com\"]}");

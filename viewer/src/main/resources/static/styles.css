@@ -1,5 +1,12 @@
 :root {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
   color: var(--text);
   background: var(--page);
   font-synthesis: none;
@@ -201,7 +208,7 @@ p {
   text-decoration: none;
 }
 
-.button:disabled {
+.button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -218,7 +225,7 @@ p {
   white-space: nowrap;
 }
 
-.button-secondary:hover:not(:disabled),
+.button-secondary:hover:not([aria-disabled="true"]),
 .run-info-button:hover,
 .order-button:hover,
 .html-preview-mode-button:hover {
@@ -403,7 +410,13 @@ p {
 .pane-resizer:hover,
 .pane-resizer:focus-visible,
 .mail-layout.resizing .pane-resizer {
-  background: linear-gradient(to right, transparent 3px, var(--focus) 3px, var(--focus) 5px, transparent 5px);
+  background: linear-gradient(
+    to right,
+    transparent 3px,
+    var(--focus) 3px,
+    var(--focus) 5px,
+    transparent 5px
+  );
   outline: none;
 }
 
@@ -419,7 +432,13 @@ p {
 .pane-resizer.horizontal:hover,
 .pane-resizer.horizontal:focus-visible,
 .mail-layout.resizing .pane-resizer.horizontal {
-  background: linear-gradient(to bottom, transparent 2px, var(--focus) 2px, var(--focus) 4px, transparent 4px);
+  background: linear-gradient(
+    to bottom,
+    transparent 2px,
+    var(--focus) 2px,
+    var(--focus) 4px,
+    transparent 4px
+  );
 }
 
 /* While a pane is being resized, the preview frame must not capture the pointer. */
@@ -523,12 +542,12 @@ p {
   color: var(--failure-text);
 }
 
-.filter-button:disabled {
+.filter-button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
 }
 
-.filter-button:disabled .count {
+.filter-button[aria-disabled="true"] .count {
   color: var(--text-faint);
 }
 
@@ -869,7 +888,9 @@ kbd {
   padding: 0;
 }
 
+/* Positioned so that the hidden count of attachments scrolls with the list. */
 .message-card {
+  position: relative;
   display: grid;
   width: 100%;
   border: 0;
@@ -985,8 +1006,8 @@ kbd {
   width: 1em;
   height: 1em;
   background: currentcolor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath transform='rotate(45 8 8)' d='M10.5 5v6a2.5 2.5 0 0 1-5 0V4a1.75 1.75 0 0 1 3.5 0v6.5a.75.75 0 0 1-1.5 0V5'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath transform='rotate(45 8 8)' d='M10.5 5v6a2.5 2.5 0 0 1-5 0V4a1.75 1.75 0 0 1 3.5 0v6.5a.75.75 0 0 1-1.5 0V5'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("attachment.svg") center / contain no-repeat;
+  mask: url("attachment.svg") center / contain no-repeat;
 }
 
 .message-address,
@@ -1692,6 +1713,12 @@ kbd {
   padding: 14px 20px 24px;
 }
 
+.links-note {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 0.93rem;
+}
+
 .link-list {
   display: grid;
   gap: 10px;
@@ -1898,6 +1925,247 @@ kbd {
   color: var(--text-secondary);
   font-family: var(--mono);
   font-size: 0.86rem;
+}
+
+/* Diff tab */
+.diff-tab {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.diff-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  border-bottom: 1px solid var(--border-light);
+  background: var(--surface-subtle);
+  padding: 6px 12px;
+}
+
+.diff-field,
+.diff-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+.diff-field select {
+  min-width: 0;
+  max-width: 22rem;
+  border: 1px solid var(--border-input);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.93rem;
+  padding: 3px 6px;
+}
+
+.diff-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px 24px;
+}
+
+.diff-heading {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.diff-heading p {
+  margin: 0;
+}
+
+.diff-overview {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.diff-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+.diff-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diff-legend-item .diff-sign {
+  display: inline-grid;
+  place-items: center;
+  width: 1.3em;
+  border-radius: 3px;
+  font-family: var(--mono);
+}
+
+.diff-legend-item.removed .diff-sign {
+  background: var(--failure-bg-strong);
+  color: var(--failure-text);
+}
+
+.diff-legend-item.added .diff-sign {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.diff-section {
+  border: 1px solid var(--border-light);
+  border-radius: 4px;
+  margin-top: 8px;
+}
+
+.diff-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  background: var(--surface-subtle);
+  padding: 6px 10px;
+}
+
+.diff-section[open] > summary {
+  border-bottom: 1px solid var(--border-light);
+}
+
+.diff-section-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.diff-count {
+  display: inline-flex;
+  gap: 8px;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.86rem;
+}
+
+.diff-count-added {
+  color: var(--success-text);
+}
+
+.diff-count-removed {
+  color: var(--failure-text);
+}
+
+.diff-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  padding: 6px 10px;
+}
+
+.diff-lines {
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+/* Positioned so that the hidden "Added: " and "Removed: " words scroll with their lines. */
+.diff-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.2em 3.2em 1.4em minmax(0, 1fr);
+  min-height: 1.55em;
+}
+
+.diff-line:focus {
+  outline: none;
+}
+
+.diff-line:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.diff-number {
+  color: var(--text-muted);
+  padding-right: 6px;
+  text-align: right;
+  user-select: none;
+}
+
+.diff-sign {
+  text-align: center;
+  user-select: none;
+}
+
+.diff-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding-right: 10px;
+}
+
+.diff-line.removed {
+  background: var(--failure-bg);
+}
+
+.diff-line.removed .diff-sign {
+  color: var(--failure-text);
+}
+
+.diff-line.removed mark {
+  border-radius: 2px;
+  background: var(--failure-border);
+  color: inherit;
+}
+
+.diff-line.added {
+  background: var(--success-bg-soft);
+}
+
+.diff-line.added .diff-sign {
+  color: var(--success-text);
+}
+
+.diff-line.added mark {
+  border-radius: 2px;
+  background: var(--success-border);
+  color: inherit;
+}
+
+.diff-skipped {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-top: 1px dashed var(--border-light);
+  border-bottom: 1px dashed var(--border-light);
+  background: var(--surface-subtle);
+  color: var(--accent);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.86rem;
+  padding: 2px 10px;
+  text-align: left;
+}
+
+.diff-skipped:first-child {
+  border-top: 0;
+}
+
+.diff-skipped:last-child {
+  border-bottom: 0;
+}
+
+.diff-skipped:hover {
+  background: var(--accent-bg);
 }
 
 /* Below 1100px, the detail goes below the tree and the list, and takes space only while it shows

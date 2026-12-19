@@ -165,6 +165,168 @@ class MimeMessageParserTest {
   }
 
   @Test
+  void joinsTheTextsOfAMixedMailLeavingOutTheBlankOnes() throws MessagingException {
+    MimeMessage message =
+        rawMessage(
+            "Content-Type: multipart/mixed; boundary=\"part\"\r\n\r\n"
+                + "--part\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+                + " \r\n"
+                + "--part\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+                + "Hello Taro,\r\n"
+                + "--part\r\n"
+                + "Content-Type: image/png\r\n"
+                + "Content-Disposition: inline\r\n"
+                + "Content-Transfer-Encoding: base64\r\n\r\n"
+                + "iVBORw0KGgo=\r\n"
+                + "--part\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+                + "See you soon.\r\n"
+                + "--part--\r\n");
+
+    assertThat(parser.parse(message).textBody()).isEqualTo("Hello Taro,\nSee you soon.");
+    // As the list and the search read it.
+    assertThat(parser.parseBodies(message).textBody()).isEqualTo("Hello Taro,\nSee you soon.");
+  }
+
+  @Test
+  void joinsTheTextOfAnAlternativeWithTheTextsAfterItInAMixedMail() throws MessagingException {
+    // As a mailing list adds its footer.
+    MimeMessage message =
+        rawMessage(
+            "Content-Type: multipart/mixed; boundary=\"mixed\"\r\n\r\n"
+                + "--mixed\r\n"
+                + "Content-Type: multipart/alternative; boundary=\"alternative\"\r\n\r\n"
+                + "--alternative\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+                + "Hello\r\n"
+                + "--alternative\r\n"
+                + "Content-Type: text/html; charset=UTF-8\r\n\r\n"
+                + "<p>Hello</p>\r\n"
+                + "--alternative--\r\n"
+                + "--mixed\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+                + "To unsubscribe, reply.\r\n"
+                + "--mixed--\r\n");
+
+    ParsedMail parsed = parser.parse(message);
+
+    assertThat(parsed.textBody()).isEqualTo("Hello\nTo unsubscribe, reply.");
+    assertThat(parsed.htmlBody()).isEqualTo("<p>Hello</p>");
+  }
+
+  @Test
+  void takesTheHtmlAfterABlankOne() throws MessagingException {
+    MimeMessage message = baseMessage();
+    message.setContent(new MimeMultipart("mixed", htmlPart("  "), htmlPart("<p>Hello</p>")));
+
+    assertThat(parser.parse(message).htmlBody()).isEqualTo("<p>Hello</p>");
+  }
+
+  @Test
+  void takesTheTextOfAMailInAMixedMailOnlyWhenItHasNoTextOfItsOwn() throws MessagingException {
+    MimeMessage forwarded = baseMessage();
+    forwarded.setText("Forwarded text", "UTF-8");
+    MimeBodyPart forwardedPart = new MimeBodyPart();
+    forwardedPart.setContent(forwarded, "message/rfc822");
+    MimeMessage message = baseMessage();
+    message.setContent(new MimeMultipart("mixed", forwardedPart, textPart("My note")));
+
+    assertThat(parser.parse(message).textBody()).isEqualTo("My note");
+  }
+
+  @Test
+  void takesTheHtmlOfAMailInAMixedMailOnlyWhenItHasNoHtmlOfItsOwn() throws MessagingException {
+    MimeMessage forwarded = baseMessage();
+    forwarded.setContent("<p>Forwarded HTML</p>", "text/html; charset=UTF-8");
+    MimeBodyPart forwardedPart = new MimeBodyPart();
+    forwardedPart.setContent(forwarded, "message/rfc822");
+    MimeMessage message = baseMessage();
+    message.setContent(new MimeMultipart("mixed", forwardedPart, htmlPart("<p>My note</p>")));
+
+    ParsedMail parsed = parser.parse(message);
+
+    assertThat(parsed.htmlBody()).isEqualTo("<p>My note</p>");
+    assertThat(parsed.htmlBodyPath()).isEqualTo("message.2");
+    assertThat(parser.parseBodies(message).htmlBody()).isEqualTo("<p>My note</p>");
+  }
+
+  @Test
+  void takesTheOtherTextOfAMailInAMixedMailOnlyWhenItHasNoTextOfItsOwn() throws MessagingException {
+    MimeMessage forwarded = baseMessage();
+    forwarded.setContent("Forwarded *text*", "text/markdown; charset=UTF-8");
+    MimeBodyPart forwardedPart = new MimeBodyPart();
+    forwardedPart.setContent(forwarded, "message/rfc822");
+    MimeMessage message = baseMessage();
+    message.setContent(
+        new MimeMultipart(
+            "mixed", forwardedPart, part("My *note*", "text/markdown; charset=UTF-8")));
+
+    assertThat(parser.parse(message).textBody()).isEqualTo("My *note*");
+  }
+
+  @Test
+  void takesTheHtmlOfAMailInANestedMultipartOnlyWhenItHasNoHtmlOfItsOwn()
+      throws MessagingException {
+    // A forward whose plain text and HTML each come with the forwarded mail.
+    MimeMessage message = baseMessage();
+    message.setContent(
+        new MimeMultipart(
+            "alternative",
+            multipartPart(
+                new MimeMultipart(
+                    "mixed",
+                    textPart("My note"),
+                    forwardedPart("<p>Forwarded HTML</p>", "text/html; charset=UTF-8"))),
+            multipartPart(
+                new MimeMultipart(
+                    "mixed",
+                    htmlPart("<p>My note</p>"),
+                    forwardedPart("<p>Forwarded HTML</p>", "text/html; charset=UTF-8")))));
+
+    ParsedMail parsed = parser.parse(message);
+
+    assertThat(parsed.textBody()).isEqualTo("My note");
+    assertThat(parsed.htmlBody()).isEqualTo("<p>My note</p>");
+    assertThat(parsed.htmlBodyPath()).isEqualTo("message.2.1");
+    assertThat(parser.parseBodies(message).htmlBody()).isEqualTo("<p>My note</p>");
+  }
+
+  @Test
+  void leavesTheTextOfAMailInANestedMultipartOutOfTheTextsOfAMixedMail() throws MessagingException {
+    MimeMessage message = baseMessage();
+    message.setContent(
+        new MimeMultipart(
+            "mixed",
+            multipartPart(
+                new MimeMultipart(
+                    "mixed",
+                    htmlPart("<p>Intro</p>"),
+                    forwardedPart("Forwarded text", "text/plain; charset=UTF-8"))),
+            textPart("My note")));
+
+    assertThat(parser.parse(message).textBody()).isEqualTo("My note");
+  }
+
+  @Test
+  void takesTheBodiesOfAMailInANestedMultipartWhenThereAreNoOthers() throws MessagingException {
+    MimeMessage message = baseMessage();
+    message.setContent(
+        new MimeMultipart(
+            "mixed",
+            multipartPart(
+                new MimeMultipart(
+                    "mixed", forwardedPart("<p>Forwarded HTML</p>", "text/html; charset=UTF-8"))),
+            attachmentPart("notes.txt", "notes")));
+
+    ParsedMail parsed = parser.parse(message);
+
+    assertThat(parsed.htmlBody()).isEqualTo("<p>Forwarded HTML</p>");
+    assertThat(parsed.htmlBodyPath()).isEqualTo("message.1.1.message");
+  }
+
+  @Test
   void readsOtherTextTypesAsTheTextBody() throws MessagingException {
     for (String type : List.of("text/csv", "text/markdown", "text/calendar")) {
       MimeMessage message =
@@ -185,6 +347,24 @@ class MimeMessageParserTest {
                 + "\r\n");
 
     assertThat(parser.parse(message).textBody()).contains("見積書");
+  }
+
+  @Test
+  void joinsTheOtherTextTypesWithThePlainTextsInAMixedMail() throws MessagingException {
+    // As a mailing list adds its footer to a mail written in Markdown.
+    MimeMessage message =
+        rawMessage(
+            "Content-Type: multipart/mixed; boundary=\"mixed\"\r\n\r\n"
+                + "--mixed\r\n"
+                + "Content-Type: text/markdown; charset=UTF-8\r\n\r\n"
+                + "# Hello\r\n"
+                + "--mixed\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+                + "To unsubscribe, reply.\r\n"
+                + "--mixed--\r\n");
+
+    assertThat(parser.parse(message).textBody()).isEqualTo("# Hello\nTo unsubscribe, reply.");
+    assertThat(parser.parseBodies(message).textBody()).isEqualTo("# Hello\nTo unsubscribe, reply.");
   }
 
   @Test
@@ -719,6 +899,8 @@ class MimeMessageParserTest {
       {"text/html", "8bit"},
       {"text/plain", "utf-8"},
       {"text/plain; charset=x-unknown", "8bit"},
+      {"text/xml", "8bit"},
+      {"text/xml; charset=x-unknown", "8bit"},
     };
     for (String[] testCase : cases) {
       MimeMessage message =
@@ -873,6 +1055,21 @@ class MimeMessageParserTest {
   private static MimeBodyPart htmlPart(String html) throws MessagingException {
     MimeBodyPart part = new MimeBodyPart();
     part.setContent(html, "text/html; charset=UTF-8");
+    return part;
+  }
+
+  private static MimeBodyPart multipartPart(MimeMultipart multipart) throws MessagingException {
+    MimeBodyPart part = new MimeBodyPart();
+    part.setContent(multipart);
+    return part;
+  }
+
+  private static MimeBodyPart forwardedPart(String content, String contentType)
+      throws MessagingException {
+    MimeMessage forwarded = baseMessage();
+    forwarded.setContent(content, contentType);
+    MimeBodyPart part = new MimeBodyPart();
+    part.setContent(forwarded, "message/rfc822");
     return part;
   }
 

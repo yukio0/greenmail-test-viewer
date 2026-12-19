@@ -53,13 +53,7 @@ final class ViewerServer implements AutoCloseable {
             new StaticFileHandler(options.staticDirectory(), options.blockRemoteCssAndFonts()));
     screen.getFilters().add(hostCheck);
     ExecutorService executor =
-        Executors.newFixedThreadPool(
-            8,
-            task -> {
-              Thread thread = new Thread(task, "greenmail-test-viewer-http");
-              thread.setDaemon(true);
-              return thread;
-            });
+        Executors.newFixedThreadPool(8, DaemonThreads.named("greenmail-test-viewer-http"));
     server.setExecutor(executor);
     return new ViewerServer(server, executor);
   }
@@ -73,17 +67,19 @@ final class ViewerServer implements AutoCloseable {
   }
 
   URI url() {
-    InetAddress address = server.getAddress().getAddress();
-    String host;
-    if (address.isAnyLocalAddress() || address.isLoopbackAddress()) {
-      host = address.isLoopbackAddress() ? address.getHostAddress() : "localhost";
-    } else {
-      host = address.getHostAddress();
-    }
+    return URI.create(origin(server.getAddress().getAddress(), port()) + "/");
+  }
+
+  /**
+   * The URL of a viewer that listens on the given address and port, without a path: localhost for
+   * the wildcard address, and the IP address otherwise.
+   */
+  static String origin(InetAddress address, int port) {
+    String host = address.isAnyLocalAddress() ? "localhost" : address.getHostAddress();
     if (host.contains(":")) {
       host = "[" + host + "]";
     }
-    return URI.create("http://" + host + ":" + port() + "/");
+    return "http://" + host + ":" + port;
   }
 
   @Override

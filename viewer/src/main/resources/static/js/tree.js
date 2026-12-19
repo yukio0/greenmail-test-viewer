@@ -1,12 +1,23 @@
 // The tree of modules, classes and tests, with tree view keyboard navigation.
 import { h, keepingScroll, replace } from "./dom.js";
-import { className, formatDateTime, isFailure, resultMarker, testName } from "./format.js";
+import {
+  AMBIGUOUS,
+  OUTSIDE_TESTS,
+  OUTSIDE_TEST_CLASSES,
+  className,
+  countText,
+  formatDateTime,
+  isFailure,
+  outsideTestsName,
+  resultMarker,
+  testName,
+} from "./format.js";
 
 export const ALL = { key: "all", title: "All messages" };
 
 const GROUPS = [
-  ["outsideClasses", "(Outside test classes)"],
-  ["ambiguous", "(Ambiguous)"],
+  ["outsideClasses", OUTSIDE_TEST_CLASSES],
+  ["ambiguous", AMBIGUOUS],
 ];
 
 export function renderTree(container, tree, view, handlers) {
@@ -16,11 +27,22 @@ export function renderTree(container, tree, view, handlers) {
   keepingScroll(container, () => {
     const modules = tree?.modules ?? [];
     if (modules.length === 0) {
-      replace(container, h("div", { className: "empty-tree" }, h("p", { text: "No records found yet." })));
+      replace(
+        container,
+        h("div", { className: "empty-tree" }, h("p", { text: "No records found yet." })),
+      );
       return;
     }
     const total = modules.reduce((sum, module) => sum + module.mailCount, 0);
-    const items = [node(ALL, { kind: "all", label: "All messages", mailCount: total }, view, handlers, selections)];
+    const items = [
+      node(
+        ALL,
+        { kind: "all", label: "All messages", mailCount: total },
+        view,
+        handlers,
+        selections,
+      ),
+    ];
     if (modules.length === 1) {
       items.push(...moduleChildren(modules[0], view, handlers, selections));
     } else {
@@ -97,11 +119,15 @@ export function findNode(tree, selection) {
   return null;
 }
 
-// The link to a failed test does not name the module, so the test whose run started last is chosen.
-export function findTest(tree, uniqueId) {
+// The link to a failed test does not name the module. The test is looked for in the module of the
+// run that the link names, when known, and else the test whose run started last is chosen.
+export function findTest(tree, uniqueId, source = null) {
   let found = null;
   let foundStartedAt = Number.NEGATIVE_INFINITY;
   for (const module of tree?.modules ?? []) {
+    if (source != null && module.id !== source) {
+      continue;
+    }
     for (const testClass of module.classes) {
       for (const test of testClass.tests) {
         const startedAt = Date.parse(test.run?.startedAt ?? "");
@@ -113,6 +139,21 @@ export function findTest(tree, uniqueId) {
     }
   }
   return found;
+}
+
+// The module and the run of each latest result of the test.
+export function testResults(tree, uniqueId) {
+  const results = [];
+  for (const module of tree?.modules ?? []) {
+    for (const testClass of module.classes) {
+      for (const test of testClass.tests) {
+        if (test.uniqueId === uniqueId) {
+          results.push({ source: module.id, runId: test.run?.id ?? null });
+        }
+      }
+    }
+  }
+  return results;
 }
 
 export function findSelection(tree, key) {
@@ -146,7 +187,8 @@ function moduleChildren(module, view, handlers, selections) {
   const items = [];
   for (const testClass of module.classes) {
     // A class still shows why its nested classes failed, even when only they show its failed setup.
-    const setupFailed = testClass.setupFailure != null && testClass.setupFailure.result !== "aborted";
+    const setupFailed =
+      testClass.setupFailure != null && testClass.setupFailure.result !== "aborted";
     if (!view.failedOnly || testClass.failureCount > 0 || setupFailed) {
       items.push(classNode(module, testClass, view, handlers, selections));
     }
@@ -158,7 +200,13 @@ function moduleChildren(module, view, handlers, selections) {
     const count = module[group].mailCount;
     if (count > 0) {
       items.push(
-        node(groupSelection(module, group, label), { kind: "group", label, mailCount: count }, view, handlers, selections),
+        node(
+          groupSelection(module, group, label),
+          { kind: "group", label, mailCount: count },
+          view,
+          handlers,
+          selections,
+        ),
       );
     }
   }
@@ -201,11 +249,16 @@ function classNode(module, testClass, view, handlers, selections) {
   }
 
   const children = [];
-  if (testClass.outsideTests.mailCount > 0) {
+  // The mails sent outside the tests may tell why the setup or the teardown of the class failed,
+  // but not why a test did.
+  if (
+    testClass.outsideTests.mailCount > 0 &&
+    (!view.failedOnly || setupOrTeardownFailed(testClass))
+  ) {
     children.push(
       node(
         outsideTestsSelection(module, testClass),
-        { kind: "group", label: "(Outside tests)", mailCount: testClass.outsideTests.mailCount },
+        { kind: "group", label: OUTSIDE_TESTS, mailCount: testClass.outsideTests.mailCount },
         view,
         handlers,
         selections,
@@ -239,11 +292,7 @@ function classNode(module, testClass, view, handlers, selections) {
           }),
           markers: testMarkers,
           description: testDescriptions.join(", "),
-          tooltip: [
-            `${test.testClass ?? ""}#${test.testMethod ?? ""}`,
-            result.label,
-            test.error,
-          ]
+          tooltip: [`${test.testClass ?? ""}#${test.testMethod ?? ""}`, result.label, test.error]
             .filter((line) => line != null && line !== "")
             .join("\n"),
         },
@@ -271,13 +320,20 @@ function classNode(module, testClass, view, handlers, selections) {
   );
 }
 
+// An aborted setup or teardown is not a failure.
+function setupOrTeardownFailed(testClass) {
+  return [testClass.setupFailure, testClass.teardownFailure].some(
+    (failure) => failure != null && failure.result !== "aborted",
+  );
+}
+
 function node(selection, options, view, handlers, selections) {
   selections.set(selection.key, selection);
   const children = options.children ?? [];
   const markers = options.markers ?? [];
   const collapsed = children.length > 0 && view.collapsed.has(selection.key);
   const selected = view.selectionKey === selection.key;
-  const messages = options.mailCount === 1 ? "1 message" : `${options.mailCount} messages`;
+  const messages = countText(options.mailCount, "message");
   const toggle =
     children.length > 0
       ? h("span", {
@@ -400,7 +456,7 @@ function classSelection(module, testClass) {
 function outsideTestsSelection(module, testClass) {
   return {
     key: `g:${module.id}:outsideTests:${testClass.uniqueId}`,
-    title: `(Outside tests) \u00b7 ${className(testClass.testClass, testClass.classDisplayName)}`,
+    title: outsideTestsName(testClass.testClass, testClass.classDisplayName),
     source: module.id,
     class: testClass.uniqueId,
     group: "outsideTests",
@@ -429,7 +485,7 @@ function failureMarker(failures) {
 }
 
 function failureText(failures) {
-  return failures === 1 ? "1 failure" : `${failures} failures`;
+  return countText(failures, "failure");
 }
 
 function earlierMarker(run) {

@@ -55,51 +55,57 @@ final class ResultView {
   static ResultView latest(List<Source> sources) {
     List<ModuleNode> modules = new ArrayList<>();
     for (Source source : sources) {
-      modules.add(new ModuleBuilder(source, source.runs(), true, knownTests(source)).build());
+      Map<String, TestRef> knownTests = new LinkedHashMap<>();
+      for (Run run : source.runs()) {
+        addTests(run, knownTests);
+      }
+      modules.add(new ModuleBuilder(source, source.runs(), true, knownTests).build());
     }
     return new ResultView(null, modules);
   }
 
+  /**
+   * A run whose class setup failed shows the tests of the class known by then, from it and the runs
+   * before it, so that the tests added later do not change it.
+   */
   static ResultView ofRun(Source source, Run run) {
-    return ofRun(source, run, knownTests(source));
+    Map<String, TestRef> knownTests = new LinkedHashMap<>();
+    for (Run known : source.runs()) {
+      addTests(known, knownTests);
+      if (known == run) {
+        break;
+      }
+    }
+    return ofRun(source, run, knownTests);
   }
 
   static Map<Run, ResultView> ofEachRun(Source source) {
-    Map<String, TestRef> knownTests = knownTests(source);
+    Map<String, TestRef> knownTests = new LinkedHashMap<>();
     Map<Run, ResultView> views = new LinkedHashMap<>();
     for (Run run : source.runs()) {
+      addTests(run, knownTests);
       views.put(run, ofRun(source, run, knownTests));
     }
     return views;
   }
 
+  // Built at once, so that the known tests may change afterwards.
   private static ResultView ofRun(Source source, Run run, Map<String, TestRef> knownTests) {
     return new ResultView(
         run, List.of(new ModuleBuilder(source, List.of(run), false, knownTests).build()));
   }
 
-  private static Map<String, TestRef> knownTests(Source source) {
-    Map<String, TestRef> knownTests = new LinkedHashMap<>();
-    for (Run run : source.runs()) {
-      for (TestRecord record : run.tests()) {
-        if (record.isMethod() && record.uniqueId() != null) {
-          knownTests.put(
-              record.uniqueId(),
-              new TestRef(
-                  record.testClass(),
-                  record.classDisplayName(),
-                  record.testMethod(),
-                  record.displayName(),
-                  record.uniqueId()));
-        }
-      }
-      for (MailRecord mail : run.mails()) {
-        if (isTestMail(mail)) {
-          knownTests.put(mail.test().uniqueId(), mail.test());
-        }
+  private static void addTests(Run run, Map<String, TestRef> knownTests) {
+    for (TestRecord record : run.tests()) {
+      if (record.isMethod() && record.uniqueId() != null) {
+        knownTests.put(record.uniqueId(), record.test());
       }
     }
-    return knownTests;
+    for (MailRecord mail : run.mails()) {
+      if (mail.isTestMail()) {
+        knownTests.put(mail.test().uniqueId(), mail.test());
+      }
+    }
   }
 
   Run selectedRun() {
@@ -116,13 +122,9 @@ final class ResultView {
       mails.addAll(module.mails());
     }
     mails.sort(
-        Comparator.comparing((ShownMail mail) -> capturedAt(mail.mail(), mail.run()))
+        Comparator.comparing((ShownMail mail) -> mail.mail().capturedAtOrStartOf(mail.run()))
             .thenComparing(mail -> mail.mail().id()));
     return mails;
-  }
-
-  private static Instant capturedAt(MailRecord mail, Run run) {
-    return mail.capturedAt() != null ? mail.capturedAt().instant() : run.startedAt().instant();
   }
 
   private static final class ModuleBuilder {
@@ -150,7 +152,9 @@ final class ResultView {
 
     ModuleNode build() {
       Map<String, ClassNode> classes = new HashMap<>();
-      for (Map.Entry<String, Evidence> test : latestRunOfEachTest().entrySet()) {
+      Map<String, Evidence> tests = latestRunOfEachTest();
+      removeTestsThatRanAgainInside(tests);
+      for (Map.Entry<String, Evidence> test : tests.entrySet()) {
         TestNode node = testNode(test.getKey(), test.getValue().run);
         classNode(
                 classes, classUniqueId(node.uniqueId()), node.testClass(), node.classDisplayName())
@@ -217,12 +221,32 @@ final class ResultView {
           }
         }
         for (MailRecord mail : run.mails()) {
-          if (isTestMail(mail)) {
+          if (mail.isTestMail()) {
             Evidence.offer(tests, mail.test().uniqueId(), run, mail.capturedAt(), order);
           }
         }
       }
       return tests;
+    }
+
+    /**
+     * A {@code @TestFactory} has a record of its own only when it failed, as JUnit does not report
+     * it to test watchers. Once its dynamic tests ran in a later run, that failure is no longer the
+     * latest result of the factory, which ran again without a record.
+     */
+    private static void removeTestsThatRanAgainInside(Map<String, Evidence> tests) {
+      Map<String, Integer> latestRunInside = new HashMap<>();
+      for (Map.Entry<String, Evidence> test : tests.entrySet()) {
+        String uniqueId = test.getKey();
+        for (int end = uniqueId.indexOf("]/["); end >= 0; end = uniqueId.indexOf("]/[", end + 1)) {
+          latestRunInside.merge(
+              uniqueId.substring(0, end + 1), test.getValue().runOrder, Math::max);
+        }
+      }
+      tests
+          .entrySet()
+          .removeIf(
+              test -> latestRunInside.getOrDefault(test.getKey(), -1) > test.getValue().runOrder);
     }
 
     private TestNode testNode(String uniqueId, Run run) {
@@ -232,13 +256,7 @@ final class ResultView {
       List<MailRecord> mails = new ArrayList<>(index.testMails.getOrDefault(uniqueId, List.of()));
       TestRef ref;
       if (method != null) {
-        ref =
-            new TestRef(
-                method.testClass(),
-                method.classDisplayName(),
-                method.testMethod(),
-                method.displayName(),
-                method.uniqueId());
+        ref = method.test();
       } else if (!mails.isEmpty()) {
         ref = mails.get(0).test();
       } else {
@@ -265,7 +283,7 @@ final class ResultView {
           }
         }
         for (MailRecord mail : run.mails()) {
-          if (isOutsideTestMail(mail)) {
+          if (mail.isOutsideTestMail()) {
             classNode(
                 classes,
                 mail.test().uniqueId(),
@@ -346,7 +364,7 @@ final class ResultView {
           continue;
         }
         for (MailRecord mail : run.mails()) {
-          if (!isTestMail(mail) && !isOutsideTestMail(mail) && !isAmbiguous(mail)) {
+          if (!mail.isTestMail() && !mail.isOutsideTestMail() && !mail.isAmbiguous()) {
             mails.put(mail, run);
           }
         }
@@ -361,7 +379,7 @@ final class ResultView {
           continue;
         }
         for (MailRecord mail : run.mails()) {
-          if (isAmbiguous(mail)) {
+          if (mail.isAmbiguous()) {
             mails.put(mail, run);
           }
         }
@@ -401,6 +419,23 @@ final class ResultView {
     }
     return new TestResult(
         setupFailure.isAborted() ? "aborted" : RESULT_CLASS_SETUP_FAILED, setupFailure.error());
+  }
+
+  /**
+   * The mails of a run that a mail is compared with: those that its test sent, or for a mail sent
+   * outside the tests of a class, those that the class sent outside its tests. In the order of the
+   * records of the run. Empty for other mails.
+   */
+  static List<MailRecord> comparableMails(Run run, MailRecord mail) {
+    Map<String, List<MailRecord>> mails;
+    if (mail.isTestMail()) {
+      mails = index(run).testMails;
+    } else if (mail.isOutsideTestMail()) {
+      mails = index(run).outsideTestMails;
+    } else {
+      return List.of();
+    }
+    return Collections.unmodifiableList(mails.getOrDefault(mail.test().uniqueId(), List.of()));
   }
 
   private static TestRecord setupFailure(RunIndex index, String uniqueId) {
@@ -494,15 +529,15 @@ final class ResultView {
         noteTime(uniqueId, record.finishedAt());
       }
       for (MailRecord mail : run.mails()) {
-        if (isTestMail(mail)) {
+        if (mail.isTestMail()) {
           testMails.computeIfAbsent(mail.test().uniqueId(), key -> new ArrayList<>()).add(mail);
         }
-        if (isOutsideTestMail(mail)) {
+        if (mail.isOutsideTestMail()) {
           outsideTestMails
               .computeIfAbsent(mail.test().uniqueId(), key -> new ArrayList<>())
               .add(mail);
         }
-        if (!isAmbiguous(mail)) {
+        if (!mail.isAmbiguous()) {
           noteTime(mail.test().uniqueId(), mail.capturedAt());
         }
       }
@@ -528,18 +563,6 @@ final class ResultView {
         latestByClass.put(key, time);
       }
     }
-  }
-
-  private static boolean isTestMail(MailRecord mail) {
-    return MailRecord.PHASE_TEST.equals(mail.phase()) && mail.test().uniqueId() != null;
-  }
-
-  private static boolean isOutsideTestMail(MailRecord mail) {
-    return MailRecord.PHASE_OUTSIDE_TEST.equals(mail.phase()) && mail.test().uniqueId() != null;
-  }
-
-  private static boolean isAmbiguous(MailRecord mail) {
-    return MailRecord.PHASE_AMBIGUOUS.equals(mail.phase());
   }
 
   private static boolean isSetupFailure(TestRecord record) {

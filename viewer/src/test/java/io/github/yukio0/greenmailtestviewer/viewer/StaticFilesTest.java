@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -23,6 +24,13 @@ class StaticFilesTest {
   // Files next to the page. The link to "/" is the page itself.
   private static final Pattern INDEX_LINK =
       Pattern.compile("(?:src|href)=\"(?!#|/\"|[a-z]+:)([^\"]+)\"");
+  // In double quotes, single quotes or none, as CSS allows.
+  private static final Pattern CSS_URL =
+      Pattern.compile(
+          "url\\(\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\"'()\\s]*))\\s*\\)", Pattern.CASE_INSENSITIVE);
+  // A URL with a scheme, such as data:, or a reference within the page.
+  private static final Pattern NOT_A_FILE =
+      Pattern.compile("[a-z][a-z0-9+.-]*:|#", Pattern.CASE_INSENSITIVE);
 
   @Test
   void containsOnlyAsciiSoThatTheScreenIsInEnglish() throws Exception {
@@ -67,21 +75,54 @@ class StaticFilesTest {
     while (link.find()) {
       assertThat(directory().resolve(link.group(1))).as("link in index.html").isRegularFile();
     }
+    String styles = Files.readString(directory().resolve("styles.css"), StandardCharsets.UTF_8);
+    assertThat(filesOfUrls(styles)).contains("attachment.svg");
+    for (String file : filesOfUrls(styles)) {
+      assertThat(directory().resolve(file)).as("url in styles.css").isRegularFile();
+    }
   }
 
   @Test
-  void theIconIsAnSvgImage() throws Exception {
+  void findsTheFilesOfTheUrlsOfAStyleSheetInEachFormThatCssAllows() {
+    assertThat(
+            filesOfUrls(
+                ".a { mask: url(\"a.svg\") } .b { mask: URL( 'b c.svg' ) } .c { mask: url(c.svg) }"
+                    + " .d { background: url(data:image/png;base64,AAAA), url(#e),"
+                    + " url(\"https://example.test/f.svg\") }"))
+        .containsExactly("a.svg", "b c.svg", "c.svg");
+  }
+
+  /** The files that the url() of a style sheet point to, next to the style sheet. */
+  private static List<String> filesOfUrls(String css) {
+    List<String> files = new ArrayList<>();
+    Matcher url = CSS_URL.matcher(css);
+    while (url.find()) {
+      String target =
+          Stream.of(url.group(1), url.group(2), url.group(3))
+              .filter(Objects::nonNull)
+              .findFirst()
+              .orElseThrow();
+      if (!NOT_A_FILE.matcher(target).lookingAt()) {
+        files.add(target);
+      }
+    }
+    return files;
+  }
+
+  @Test
+  void theIconsAreSvgImages() throws Exception {
+    assertThat(svg("favicon.svg").getAttribute("viewBox")).isEqualTo("0 0 32 32");
+    assertThat(svg("attachment.svg").getAttribute("viewBox")).isEqualTo("0 0 16 16");
+  }
+
+  private static Element svg(String name) throws Exception {
     DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
     factory.setNamespaceAware(true);
     Element root =
-        factory
-            .newDocumentBuilder()
-            .parse(directory().resolve("favicon.svg").toFile())
-            .getDocumentElement();
-
-    assertThat(root.getNamespaceURI()).isEqualTo("http://www.w3.org/2000/svg");
-    assertThat(root.getLocalName()).isEqualTo("svg");
-    assertThat(root.getAttribute("viewBox")).isEqualTo("0 0 32 32");
+        factory.newDocumentBuilder().parse(directory().resolve(name).toFile()).getDocumentElement();
+    assertThat(root.getNamespaceURI()).as(name).isEqualTo("http://www.w3.org/2000/svg");
+    assertThat(root.getLocalName()).as(name).isEqualTo("svg");
+    return root;
   }
 
   private static List<Path> javaScriptFiles() throws Exception {

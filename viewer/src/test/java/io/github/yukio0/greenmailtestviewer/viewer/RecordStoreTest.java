@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.RunFiles;
-import io.github.yukio0.greenmailtestviewer.viewer.RecordStore.Snapshot;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
@@ -16,7 +15,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
+import java.text.MessageFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
@@ -30,7 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -486,6 +487,69 @@ class RecordStoreTest {
   }
 
   @Test
+  void readsAgainAMailWhoseFileWasReplacedOnceItsFolderSettled() throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    run.testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+    Path messages = run.directory().resolve("messages");
+    Files.setLastModifiedTime(messages, anHourAgo());
+    store.refresh(true);
+    MailRecord welcome = mails().get(0);
+
+    replace(
+        messages.resolve("000002.eml"), RecordFiles.eml("Report again", "Body of Report again"));
+    // Not looked at while the folder changes, as while a run is written.
+    assertThat(store.refresh(false)).isFalse();
+    assertThat(subjects()).containsExactly("Welcome", "Report");
+
+    Files.setLastModifiedTime(messages, FileTime.from(Instant.now().minus(Duration.ofMinutes(30))));
+    assertThat(store.refresh(false)).isTrue();
+    assertThat(subjects()).containsExactly("Welcome", "Report again");
+    assertThat(mails().get(0)).isSameAs(welcome);
+    assertThat(store.refresh(false)).isFalse();
+  }
+
+  @Test
+  void readsAgainAMailWhoseFileWasReplacedWhenItsFolderSettlesWhileTheFolderIsRead()
+      throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    run.testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+    Path messages = run.directory().resolve("messages");
+    Path third = messages.resolve("000003.eml");
+    AtomicReference<Instant> settled = new AtomicReference<>();
+    RecordStore slowStore =
+        storeReading(eml -> {
+          // Read until the change of the folder settled.
+          Instant until = settled.get();
+          while (eml.equals(third) && until != null && Instant.now().isBefore(until)) {
+            try {
+              Thread.sleep(10);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+              throw new IOException(e);
+            }
+          }
+        });
+    try {
+      slowStore.refresh(true);
+      replace(
+          messages.resolve("000002.eml"), RecordFiles.eml("Report again", "Body of Report again"));
+      run.testMail(SIGNUP, "sendsThird", "Third", "2026-11-01T10:00:03.000Z");
+      // Changes settle after 5 seconds, which this change does while the third mail is read.
+      Instant changed = Instant.now().minus(Duration.ofSeconds(5)).plusMillis(500);
+      settled.set(changed.plus(Duration.ofSeconds(5)).plusMillis(50));
+      Files.setLastModifiedTime(messages, FileTime.from(changed));
+
+      slowStore.refresh(false);
+      slowStore.refresh(false);
+      assertThat(subjectsOf(slowStore)).containsExactly("Welcome", "Report again", "Third");
+    } finally {
+      slowStore.close();
+    }
+  }
+
+  @Test
   void keepsTheProblemsOfAFolderThatIsLeftAlone() throws IOException {
     RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
     run.testMail(SIGNUP, "sendsWelcome", "Good", "2026-11-01T10:00:01.000Z");
@@ -588,6 +652,31 @@ class RecordStoreTest {
 
     assertThat(subjects()).containsExactly("Fixed");
     assertThat(store.problems()).isEmpty();
+  }
+
+  @Test
+  void leavesAFolderAloneAgainOnceItsSkippedFileWasRead() throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Fixed", "2026-11-01T10:00:01.000Z");
+    Path messages = run.directory().resolve("messages");
+    Path json = messages.resolve("000001.json");
+    String content = Files.readString(json);
+    Files.writeString(json, "{ not json");
+    Files.setLastModifiedTime(json, anHourAgo());
+    FileTime old = anHourAgo();
+    Files.setLastModifiedTime(messages, old);
+    store.refresh(true);
+    Files.writeString(json, content);
+    Files.setLastModifiedTime(messages, old);
+    store.refresh(false);
+    assertThat(subjects()).containsExactly("Fixed");
+
+    // Found only if the folder is listed again.
+    run.testMail(SIGNUP, "sendsWelcome", "Second", "2026-11-01T10:00:02.000Z");
+    Files.setLastModifiedTime(messages, old);
+    store.refresh(false);
+
+    assertThat(subjects()).containsExactly("Fixed");
   }
 
   @Test
@@ -742,6 +831,31 @@ class RecordStoreTest {
       assertThat(subjects()).isEmpty();
     } finally {
       Files.delete(app);
+    }
+  }
+
+  @Test
+  void doesNotReadTheRecordsThatALinkInTheOutputDirectoryLeadsTo(@TempDir Path elsewhere)
+      throws Exception {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    RunFiles outsideRun = RecordFiles.create(elsewhere).run("run1", "2026-11-01T11:00:00.000Z");
+    outsideRun.testMail(SIGNUP, "sendsWelcome", "Elsewhere", "2026-11-01T11:00:01.000Z");
+    Path outside = outsideRun.directory();
+    Path messages = run.directory().resolve("messages");
+    deleteRecursively(messages);
+    TestFiles.link(messages, outside.resolve("messages"));
+    Path linkedRun = output.directory().resolve("runs/run2");
+    TestFiles.link(linkedRun, outside);
+    try {
+      store.refresh(true);
+
+      assertThat(subjects()).isEmpty();
+      assertThat(onlyRun().name()).isEqualTo("run1");
+      assertThat(store.problems()).contains(MessageFormat.format(OutputFiles.LINKED, messages));
+    } finally {
+      Files.delete(messages);
+      Files.delete(linkedRun);
     }
   }
 
@@ -1139,22 +1253,115 @@ class RecordStoreTest {
     }
   }
 
-  private RecordStore storeReading(Consumer<Path> check) {
+  @Test
+  void keepsAMailToReadAgainUntilItsReplacedFileCanBeRead() throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    Path welcome = run.directory().resolve("messages").resolve("000001.eml");
+    AtomicBoolean locked = new AtomicBoolean(false);
+    RecordStore lockingStore =
+        storeReading(eml -> {
+          if (eml.equals(welcome) && locked.get()) {
+            throw new IOException("locked by the test");
+          }
+        });
+    try {
+      lockingStore.refresh(true);
+      MailRecord mail = mailsOf(lockingStore).get(0);
+      Files.writeString(welcome, RecordFiles.eml("Welcome again", "Body of Welcome again"));
+      locked.set(true);
+
+      lockingStore.readAgain(mail);
+      assertThat(lockingStore.refresh(false)).isFalse();
+      assertThat(mailsOf(lockingStore)).containsExactly(mail);
+      assertThat(lockingStore.problems()).singleElement().asString().contains(welcome.toString());
+
+      locked.set(false);
+      assertThat(lockingStore.refresh(false)).isTrue();
+      assertThat(subjectsOf(lockingStore)).containsExactly("Welcome again");
+      assertThat(lockingStore.problems()).isEmpty();
+      assertThat(lockingStore.refresh(false)).isFalse();
+    } finally {
+      lockingStore.close();
+    }
+  }
+
+  @Test
+  void keepsAMailToReadAgainWhileItsFolderCannotBeListed() throws IOException {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    store.refresh(true);
+    Path messages = run.directory().resolve("messages");
+    Files.writeString(
+        messages.resolve("000001.eml"), RecordFiles.eml("Welcome again", "Body of Welcome again"));
+
+    store.readAgain(mails().get(0));
+    Runnable restore = TestFiles.denyListing(messages);
+    assumeTrue(restore != null, "The permission to list a directory cannot be taken away here");
+    try {
+      assertThat(store.refresh(false)).isFalse();
+      assertThat(subjects()).containsExactly("Welcome");
+    } finally {
+      restore.run();
+    }
+
+    assertThat(store.refresh(false)).isTrue();
+    assertThat(subjects()).containsExactly("Welcome again");
+  }
+
+  @Test
+  void leavesOutAMailToReadAgainWhoseReplacedFileCannotBeUsed() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    run.testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+    Path report = run.directory().resolve("messages").resolve("000002.eml");
+    AtomicBoolean broken = new AtomicBoolean(false);
+    RecordStore breakingStore =
+        storeReading(eml -> {
+          if (eml.equals(report) && broken.get()) {
+            throw new IllegalStateException("thrown by the test");
+          }
+        });
+    try {
+      breakingStore.refresh(true);
+      broken.set(true);
+
+      breakingStore.readAgain(mailsOf(breakingStore).get(1));
+      assertThat(breakingStore.refresh(false)).isTrue();
+      assertThat(subjectsOf(breakingStore)).containsExactly("Welcome");
+      assertThat(breakingStore.problems()).singleElement().asString().contains(report.toString());
+      assertThat(breakingStore.refresh(false)).isFalse();
+    } finally {
+      breakingStore.close();
+    }
+  }
+
+  private RecordStore storeReading(EmlCheck check) {
     MailReader reader =
         new MailReader() {
           @Override
-          MimeMessage read(Path eml) throws IOException {
-            check.accept(eml);
-            return super.read(eml);
+          MimeMessage read(Path outputDirectory, Path eml) throws IOException {
+            check.check(eml);
+            return super.read(outputDirectory, eml);
           }
         };
     return new RecordStore(List.of(project), new SourceFinder(), reader);
   }
 
-  private static List<String> subjectsOf(RecordStore store) {
+  @FunctionalInterface
+  private interface EmlCheck {
+    void check(Path eml) throws IOException;
+  }
+
+  private static List<MailRecord> mailsOf(RecordStore store) {
     return store.snapshot().sources().stream()
         .flatMap(source -> source.runs().stream())
         .flatMap(run -> run.mails().stream())
+        .collect(Collectors.toList());
+  }
+
+  private static List<String> subjectsOf(RecordStore store) {
+    return mailsOf(store).stream()
         .map(mail -> mail.summary().subject())
         .collect(Collectors.toList());
   }
@@ -1197,6 +1404,151 @@ class RecordStoreTest {
   }
 
   @Test
+  void scansWhileASearchForOutputDirectoriesRuns() throws Exception {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome", "2026-11-01T10:00:01.000Z");
+    AtomicBoolean holdUp = new AtomicBoolean();
+    CountDownLatch searching = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    SourceFinder finder =
+        finderThatFirst(() -> {
+          if (holdUp.get()) {
+            searching.countDown();
+            try {
+              release.await();
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        });
+    RecordStore searchingStore = new RecordStore(List.of(project), finder);
+    searchingStore.refresh(true);
+    holdUp.set(true);
+    RecordFiles.create(project.resolve("lib/build/greenmail-test-viewer"))
+        .run("run1", "2026-11-01T10:00:00.000Z")
+        .testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+    Thread search = new Thread(searchingStore::searchAndRefresh);
+    search.start();
+    try {
+      assertThat(searching.await(10, TimeUnit.SECONDS)).isTrue();
+      run.testMail(SIGNUP, "sendsWelcome", "Second", "2026-11-01T10:00:03.000Z");
+
+      assertThat(
+              CompletableFuture.supplyAsync(() -> searchingStore.refresh(false))
+                  .get(10, TimeUnit.SECONDS))
+          .isTrue();
+      assertThat(subjectsOf(searchingStore)).containsExactly("Welcome", "Second");
+    } finally {
+      release.countDown();
+      search.join(TimeUnit.SECONDS.toMillis(10));
+      searchingStore.close();
+    }
+    assertThat(search.isAlive()).isFalse();
+    assertThat(subjectsOf(searchingStore)).containsExactlyInAnyOrder("Welcome", "Second", "Report");
+  }
+
+  @Test
+  void dropsWhatASearchThrowsOnceTheStoreIsClosed() {
+    AtomicReference<RecordStore> toClose = new AtomicReference<>();
+    SourceFinder failing =
+        finderThatFirst(() -> {
+          RecordStore closing = toClose.get();
+          if (closing != null) {
+            closing.close();
+          }
+          throw new IllegalStateException("thrown by the test");
+        });
+    RecordStore failingStore = new RecordStore(List.of(project), failing);
+    try {
+      assertThatThrownBy(failingStore::searchAndRefresh).isInstanceOf(IllegalStateException.class);
+
+      toClose.set(failingStore);
+      assertThatCode(failingStore::searchAndRefresh).doesNotThrowAnyException();
+    } finally {
+      failingStore.close();
+    }
+  }
+
+  @Test
+  void findsANewOutputDirectoryWithinSecondsOnceStarted() throws Exception {
+    store.start();
+    try {
+      RecordFiles.create(project.resolve("lib/build/greenmail-test-viewer"))
+          .run("run1", "2026-11-01T10:00:00.000Z")
+          .testMail(SIGNUP, "sendsReport", "Report", "2026-11-01T10:00:02.000Z");
+
+      long deadline =
+          System.nanoTime() + RecordStore.MIN_DISCOVERY_INTERVAL.plusSeconds(10).toNanos();
+      while (subjects().isEmpty() && System.nanoTime() < deadline) {
+        Thread.sleep(100);
+      }
+      assertThat(subjects()).containsExactly("Report");
+    } finally {
+      store.close();
+    }
+  }
+
+  @Test
+  void keepsSearchingForOutputDirectoriesAfterASearchFails() throws Exception {
+    AtomicInteger searches = new AtomicInteger();
+    SourceFinder failingOnce =
+        finderThatFirst(() -> {
+          // The first search is the one of start(), and the second the first one scheduled.
+          if (searches.incrementAndGet() == 2) {
+            throw new OutOfMemoryError("thrown by the test");
+          }
+        });
+    RecordStore startedStore = new RecordStore(List.of(project), failingOnce);
+    try {
+      startedStore.start();
+
+      long deadline =
+          System.nanoTime()
+              + RecordStore.MIN_DISCOVERY_INTERVAL.multipliedBy(2).plusSeconds(10).toNanos();
+      while (searches.get() < 3 && System.nanoTime() < deadline) {
+        Thread.sleep(100);
+      }
+      assertThat(searches.get()).isGreaterThanOrEqualTo(3);
+    } finally {
+      startedStore.close();
+    }
+  }
+
+  @Test
+  void waitsTheShortestTimeForTheFirstSearchAfterStartingAlsoWhenTheFirstOneWasSlow() {
+    AtomicBoolean first = new AtomicBoolean(true);
+    SourceFinder slowAtFirst =
+        finderThatFirst(() -> {
+          if (first.getAndSet(false)) {
+            try {
+              Thread.sleep(500);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        });
+    RecordStore startedStore = new RecordStore(List.of(project), slowAtFirst);
+    try {
+      startedStore.start();
+
+      assertThat(first).isFalse();
+      assertThat(startedStore.discoveryInterval()).isEqualTo(RecordStore.MIN_DISCOVERY_INTERVAL);
+    } finally {
+      startedStore.close();
+    }
+  }
+
+  @Test
+  void waitsLongerForTheNextSearchAfterALongOne() {
+    assertThat(RecordStore.discoveryInterval(Duration.ofMillis(80)))
+        .isEqualTo(Duration.ofSeconds(5));
+    assertThat(RecordStore.discoveryInterval(Duration.ofSeconds(1)))
+        .isEqualTo(Duration.ofSeconds(20));
+    assertThat(RecordStore.discoveryInterval(Duration.ofSeconds(10)))
+        .isEqualTo(Duration.ofSeconds(30));
+  }
+
+  @Test
   void givesMailsIdsThatCanBeUsedInUrls() {
     output
         .run("20261101T100000Z-123-0a1b2c3d", "2026-11-01T10:00:00.000Z")
@@ -1219,11 +1571,7 @@ class RecordStoreTest {
   }
 
   private List<MailRecord> mails() {
-    Snapshot snapshot = store.snapshot();
-    return snapshot.sources().stream()
-        .flatMap(source -> source.runs().stream())
-        .flatMap(run -> run.mails().stream())
-        .collect(Collectors.toList());
+    return mailsOf(store);
   }
 
   private static final class InlineExecutor extends AbstractExecutorService {
@@ -1280,6 +1628,14 @@ class RecordStoreTest {
     return FileTime.from(Instant.now().minus(Duration.ofHours(1)));
   }
 
+  // As the extension writes its files, which changes the folder.
+  private static void replace(Path file, String content) throws IOException {
+    Path temporary = file.resolveSibling("." + file.getFileName() + ".test.tmp");
+    Files.writeString(temporary, content);
+    Files.move(
+        temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+  }
+
   private List<String> subjects() {
     return mails().stream().map(mail -> mail.summary().subject()).collect(Collectors.toList());
   }
@@ -1294,5 +1650,16 @@ class RecordStoreTest {
         Files.delete(file);
       }
     }
+  }
+
+  /** A finder that runs an action before each search, which may hold up the search or throw. */
+  private static SourceFinder finderThatFirst(Runnable beforeEachSearch) {
+    return new SourceFinder() {
+      @Override
+      List<Found> find(List<Path> roots, Denied denied) {
+        beforeEachSearch.run();
+        return super.find(roots, denied);
+      }
+    };
   }
 }

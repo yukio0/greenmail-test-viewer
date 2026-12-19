@@ -8,6 +8,7 @@ import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.SelectOption;
 import io.github.yukio0.greenmailtestviewer.viewer.RecordFiles.RunFiles;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
@@ -71,6 +72,31 @@ class BrowsingScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void anAmbiguousMailNamesTheClassThatTookItOutsideTestsAmongItsPossibleSenders() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.ambiguousMail(
+        "Sent while a class ended",
+        "2026-11-01T10:00:01.000Z",
+        new String[] {INVOICE},
+        new String[] {SIGNUP, "sendsWelcome"},
+        new String[] {});
+    run.finish("2026-11-01T10:00:02.000Z");
+    open();
+
+    String possibleSenders =
+        "(Outside tests) · InvoiceTest, SignupTest › sendsWelcome(), (Outside test classes)";
+    assertThat(card("Sent while a class ended").locator(".message-test"))
+        .hasText("(Ambiguous) Possible senders: " + possibleSenders);
+    card("Sent while a class ended").click();
+    assertThat(
+            detail()
+                .locator(".detail-meta-item")
+                .filter(new Locator.FilterOptions().setHasText("Possible senders"))
+                .locator("dd"))
+        .hasText(possibleSenders);
+  }
+
+  @Test
   void showsTheFailureOfAFailedTest() {
     writeRun();
     open();
@@ -129,6 +155,89 @@ class BrowsingScreenTest extends ScreenTestBase {
             .locator(".link-item")
             .filter(new Locator.FilterOptions().setHasText("//example.com/help"));
     assertThat(help.getByRole(AriaRole.LINK)).hasAttribute("href", "//example.com/help");
+  }
+
+  @Test
+  void copiedStaysForTheWholeTimeAfterEachCopy() {
+    writeRun();
+    open();
+    card("Invoice 42").click();
+    tab("Links").click();
+    assertThat(page.locator("#detail iframe")).hasCount(0);
+    // After the HTML preview is gone, as WebKit reports the clock as a script that its sandbox
+    // blocks.
+    page.clock().install();
+    // Copies at once without asking for the clipboard, as when the viewer is opened by a host name.
+    page.evaluate("delete Navigator.prototype.clipboard");
+    Locator item = tabPanel().locator(".link-item").first();
+    Locator copy = item.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Copy"));
+    Locator status = item.locator(".action-status");
+
+    copy.click();
+    assertThat(status).hasText("Copied");
+    page.clock().runFor(1500);
+    copy.click();
+    page.clock().runFor(1000);
+    assertThat(status).hasText("Copied");
+    page.clock().runFor(1000);
+    assertThat(status).isEmpty();
+  }
+
+  @Test
+  void linksEveryAddressOfTheTextAlsoWhenTheLinksTabListsOnlyTheFirstLinks() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsNewsletter", newsletter(), "2026-11-01T10:00:01.000Z");
+    run.test(SIGNUP, "sendsNewsletter", "passed", "2026-11-01T10:00:02.000Z");
+    run.finish("2026-11-01T10:00:03.000Z");
+    open();
+
+    card("Newsletter").click();
+    assertThat(tab("Links").locator(".tab-count")).hasText("211");
+
+    // The address of the text comes after the 210 links of the HTML body.
+    tab("Text").click();
+    assertThat(
+            tabPanel()
+                .getByRole(
+                    AriaRole.LINK,
+                    new Locator.GetByRoleOptions().setName("https://example.com/unsubscribe")))
+        .hasAttribute("href", "https://example.com/unsubscribe");
+
+    tab("Links").click();
+    assertThat(tabPanel().getByRole(AriaRole.NOTE)).hasText("Showing the first 200 of 211 links.");
+    assertThat(tabPanel().locator(".link-item")).hasCount(200);
+  }
+
+  private static byte[] newsletter() {
+    StringBuilder html = new StringBuilder("<html><body>");
+    for (int i = 0; i < 210; i++) {
+      html.append("\r\n<p><a href=\"https://example.com/articles/")
+          .append(i)
+          .append("\">Article ")
+          .append(i)
+          .append("</a></p>");
+    }
+    html.append("\r\n</body></html>");
+    String mail =
+        String.join(
+            "\r\n",
+            "From: news@example.com",
+            "To: customer@example.com",
+            "Subject: Newsletter",
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/alternative; boundary=\"part\"",
+            "",
+            "--part",
+            "Content-Type: text/plain; charset=UTF-8",
+            "",
+            "Unsubscribe: https://example.com/unsubscribe",
+            "--part",
+            "Content-Type: text/html; charset=UTF-8",
+            "",
+            html.toString(),
+            "--part--",
+            "");
+    return mail.getBytes(StandardCharsets.UTF_8);
   }
 
   @Test
@@ -283,6 +392,18 @@ class BrowsingScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void marksTheTermsWrittenInAnotherUnicodeNormalForm() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    // プラン with the sound mark as a combining character (NFD).
+    run.testMail(SIGNUP, "sendsPlan", "New \u30d5\u309a\u30e9\u30f3", "2026-11-01T10:00:01.000Z");
+    open();
+
+    page.locator("#search").fill("\u30d7\u30e9\u30f3");
+    assertThat(cards()).hasCount(1);
+    assertThat(cards().locator(".message-subject mark")).hasText("\u30d7\u30e9\u30f3");
+  }
+
+  @Test
   void failedOnlyShowsOnlyTheFailedTests() {
     writeRun();
     open();
@@ -295,6 +416,63 @@ class BrowsingScreenTest extends ScreenTestBase {
     assertThat(treeItem("SignupTest")).hasCount(0);
 
     page.locator("#failed-only").click();
+    assertThat(treeItem("SignupTest")).isVisible();
+  }
+
+  @Test
+  void failedOnlyShowsTheMailsOutsideTestsOnlyOfAClassWhoseSetupOrTeardownFailed() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.outsideTestMail(SIGNUP, "Signup fixtures", "2026-11-01T10:00:01.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", "2026-11-01T10:00:02.000Z");
+    run.test(SIGNUP, "sendsWelcome", "failed", "2026-11-01T10:00:03.000Z");
+    run.outsideTestMail(INVOICE, "Invoice fixtures", "2026-11-01T10:00:04.000Z");
+    run.testMail(INVOICE, "sendsInvoice", "Invoice 42", "2026-11-01T10:00:05.000Z");
+    run.test(INVOICE, "sendsInvoice", "passed", "2026-11-01T10:00:06.000Z");
+    run.classFailure(INVOICE, RecordFiles.classId(INVOICE), "afterAll", "2026-11-01T10:00:07.000Z");
+    run.finish("2026-11-01T10:00:08.000Z");
+    open();
+    Locator signupOutsideTests = outsideTests("SignupTest");
+    Locator invoiceOutsideTests = outsideTests("InvoiceTest");
+    assertThat(signupOutsideTests).isVisible();
+    assertThat(invoiceOutsideTests).isVisible();
+
+    page.locator("#failed-only").click();
+    assertThat(treeItem("sendsWelcome()")).isVisible();
+    assertThat(signupOutsideTests).hasCount(0);
+    assertThat(invoiceOutsideTests).isVisible();
+
+    page.locator("#failed-only").click();
+    assertThat(signupOutsideTests).isVisible();
+  }
+
+  private Locator outsideTests(String testClass) {
+    return treeItem(testClass)
+        .getByRole(
+            AriaRole.TREEITEM,
+            new Locator.GetByRoleOptions().setName(Pattern.compile("^\\(Outside tests\\),")));
+  }
+
+  @Test
+  void failedOnlyKeepsTheFocusWhenItIsTurnedOffWithoutFailures() {
+    RunFiles run = output.run("run1", "2026-11-01T10:00:00.000Z");
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", "2026-11-01T10:00:01.000Z");
+    run.test(SIGNUP, "sendsWelcome", "passed", "2026-11-01T10:00:02.000Z");
+    run.finish("2026-11-01T10:00:03.000Z");
+    // As when the failures are gone while the filter is on.
+    open(1440, 900, "#failed=1");
+    Locator failedOnly = page.locator("#failed-only");
+    assertThat(failedOnly).hasAttribute("aria-pressed", "true");
+    assertThat(failedOnly).isEnabled();
+    failedOnly.focus();
+
+    page.keyboard().press(" ");
+
+    assertThat(failedOnly).hasAttribute("aria-pressed", "false");
+    assertThat(failedOnly).isDisabled();
+    assertThat(treeItem("SignupTest")).isVisible();
+    assertThat(failedOnly).isFocused();
+    page.keyboard().press(" ");
+    assertThat(failedOnly).hasAttribute("aria-pressed", "false");
     assertThat(treeItem("SignupTest")).isVisible();
   }
 

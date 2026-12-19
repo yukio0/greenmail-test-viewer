@@ -2,31 +2,33 @@ package io.github.yukio0.greenmailtestviewer.viewer;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import io.github.yukio0.greenmailtestviewer.viewer.OutputFiles.LinkedFileException;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.AttachmentSummary;
 import io.github.yukio0.greenmailtestviewer.viewer.ParsedMail.ParsedAttachment;
-import io.github.yukio0.greenmailtestviewer.viewer.RecordStore.Snapshot;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.MailRecord;
 import io.github.yukio0.greenmailtestviewer.viewer.Records.Run;
+import io.github.yukio0.greenmailtestviewer.viewer.Records.Source;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
  * The JSON API under {@code /api/}: status, runs, tree, the mail list and each mail with its raw
- * source and attachments. Responses come from the current {@link Snapshot}, and the {@code .eml}
- * file is read again for each request, so the API returns 404 for an email that has been deleted.
+ * source, attachments and the mails of other runs to compare it with. Responses come from the
+ * current {@link Snapshot}, and the {@code .eml} file is read again for each request, so the API
+ * returns 404 for an email that has been deleted.
  */
 final class ApiHandler implements HttpHandler {
 
@@ -37,6 +39,8 @@ final class ApiHandler implements HttpHandler {
           + " for example with java -Xmx1g -jar, or by setting maxHeapSize on the Gradle task";
 
   private static final Logger LOGGER = System.getLogger(ApiHandler.class.getName());
+
+  private static final String FILE_VERSION = "fileVersion";
 
   private static final Pattern MEDIA_TYPE =
       Pattern.compile("[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*");
@@ -49,8 +53,8 @@ final class ApiHandler implements HttpHandler {
   private final JsonViews views;
   private final AttachmentFilenameSanitizer fileNames = new AttachmentFilenameSanitizer();
   // Building a view reads all records, and the UI makes several requests on the same records.
-  private volatile CachedView cachedView;
-  private volatile CachedRuns cachedRuns;
+  private volatile Cached<ResultView> cachedView;
+  private volatile Cached<Map<String, Object>> cachedRuns;
 
   ApiHandler(RecordStore store, List<Path> directories) {
     this(store, directories, new JsonViews());
@@ -117,7 +121,7 @@ final class ApiHandler implements HttpHandler {
 
   private void tree(HttpExchange exchange, Snapshot snapshot, Map<String, String> query)
       throws IOException {
-    ResultView view = view(exchange, snapshot, query.get("run"));
+    ResultView view = view(exchange, snapshot, Http.parameter(query, "run"));
     if (view == null) {
       return;
     }
@@ -133,7 +137,7 @@ final class ApiHandler implements HttpHandler {
       Http.sendError(exchange, 400, e.getMessage());
       return;
     }
-    ResultView view = view(exchange, snapshot, query.get("run"));
+    ResultView view = view(exchange, snapshot, Http.parameter(query, "run"));
     if (view == null) {
       return;
     }
@@ -150,12 +154,13 @@ final class ApiHandler implements HttpHandler {
             list.terms()));
   }
 
+  // The run is null for the latest result of each test.
   private ResultView view(HttpExchange exchange, Snapshot snapshot, String runId)
       throws IOException {
-    String run = blankToNull(runId) == null ? "" : runId;
-    CachedView cached = cachedView;
-    if (cached != null && cached.snapshot == snapshot && cached.run.equals(run)) {
-      return cached.view;
+    String run = runId == null ? "" : runId;
+    Cached<ResultView> cached = cachedView;
+    if (cached != null && cached.isFor(snapshot, run)) {
+      return cached.value;
     }
     ResultView view;
     if (run.isEmpty()) {
@@ -168,39 +173,37 @@ final class ApiHandler implements HttpHandler {
       }
       view = ResultView.ofRun(snapshot.sourceOfRun(run), found);
     }
-    cachedView = new CachedView(snapshot, run, view);
+    cachedView = new Cached<>(snapshot, run, view);
     return view;
   }
 
   private Map<String, Object> runs(Snapshot snapshot) {
-    CachedRuns cached = cachedRuns;
-    if (cached != null && cached.snapshot == snapshot) {
-      return cached.runs;
+    Cached<Map<String, Object>> cached = cachedRuns;
+    if (cached != null && cached.isFor(snapshot, "")) {
+      return cached.value;
     }
     Map<String, Object> runs = JsonViews.runs(snapshot);
-    cachedRuns = new CachedRuns(snapshot, runs);
+    cachedRuns = new Cached<>(snapshot, "", runs);
     return runs;
   }
 
-  private static final class CachedRuns {
+  /**
+   * A value built from the records of a snapshot. The key tells apart the values built from the
+   * same records, such as the views of different runs, and is empty if there is only one.
+   */
+  private static final class Cached<T> {
     private final Snapshot snapshot;
-    private final Map<String, Object> runs;
+    private final String key;
+    private final T value;
 
-    CachedRuns(Snapshot snapshot, Map<String, Object> runs) {
+    Cached(Snapshot snapshot, String key, T value) {
       this.snapshot = snapshot;
-      this.runs = runs;
+      this.key = key;
+      this.value = value;
     }
-  }
 
-  private static final class CachedView {
-    private final Snapshot snapshot;
-    private final String run;
-    private final ResultView view;
-
-    CachedView(Snapshot snapshot, String run, ResultView view) {
-      this.snapshot = snapshot;
-      this.run = run;
-      this.view = view;
+    boolean isFor(Snapshot snapshot, String key) {
+      return this.snapshot == snapshot && this.key.equals(key);
     }
   }
 
@@ -211,10 +214,26 @@ final class ApiHandler implements HttpHandler {
       Http.sendError(exchange, 404, MESSAGE_GONE);
       return;
     }
+    Run run = snapshot.runOfMail(mail.id());
+    Source source = snapshot.sourceOfRun(run.id());
+    if (path.size() == 2 && path.get(1).equals("record")) {
+      Map<String, Object> record = JsonViews.mailRecord(mail, source, run);
+      record.put(FILE_VERSION, fileVersion(mail));
+      Http.sendJson(exchange, 200, record);
+      return;
+    }
+    if (path.size() == 2 && path.get(1).equals("counterparts")) {
+      Http.sendJson(
+          exchange, 200, JsonViews.counterparts(snapshot, Counterparts.of(source, run, mail)));
+      return;
+    }
+    // Before the file is read, so that a file replaced meanwhile is read again later.
+    String fileVersion = fileVersion(mail);
     byte[] eml;
     MimeMessage message;
     try {
-      eml = Files.readAllBytes(mail.eml());
+      // Checked again, because the file may have become a link since the records were read.
+      eml = OutputFiles.read(source.directory(), mail.eml());
       message = MailReader.parse(eml, mail.eml());
     } catch (NoSuchFileException e) {
       Http.sendError(exchange, 404, MESSAGE_GONE);
@@ -223,10 +242,10 @@ final class ApiHandler implements HttpHandler {
       Http.sendError(exchange, cannotReadStatus(e), cannotRead(e));
       return;
     }
-    Run run = snapshot.runOfMail(mail.id());
     if (path.size() == 1) {
-      Http.sendJson(
-          exchange, 200, views.mailDetail(mail, message, snapshot.sourceOfRun(run.id()), run));
+      Map<String, Object> detail = views.mailDetail(mail, message, source, run);
+      detail.put(FILE_VERSION, fileVersion);
+      Http.sendJson(exchange, 200, detail);
     } else if (path.size() == 2 && path.get(1).equals("raw")) {
       raw(exchange, mail, eml, message);
     } else if (path.size() >= 3 && path.size() <= 4 && path.get(1).equals("attachments")) {
@@ -234,6 +253,20 @@ final class ApiHandler implements HttpHandler {
     } else {
       Http.sendError(exchange, 404, "Not found: /api/messages/" + String.join("/", path));
     }
+  }
+
+  /**
+   * The version of a mail file, which changes when the file is replaced, so that the UI reads the
+   * mail again only then. A mail whose file changed since it was read is read again at the next
+   * scans, for the list and the search, as the scans look at the files only once after each change
+   * of their folder, which a file changed in place does not change.
+   */
+  private String fileVersion(MailRecord mail) {
+    String version = OutputFiles.version(mail.eml());
+    if (!Objects.equals(version, mail.fileVersion())) {
+      store.readAgain(mail);
+    }
+    return version;
   }
 
   private void raw(HttpExchange exchange, MailRecord mail, byte[] eml, MimeMessage message)
@@ -248,10 +281,12 @@ final class ApiHandler implements HttpHandler {
 
   /**
    * 503 for a mail that may be read later, such as one held by another program, so that the UI
-   * retries; 500 for a file that is not a readable mail.
+   * retries; 500 for a file that is not a readable mail, or that a link leads to.
    */
   static int cannotReadStatus(IOException e) {
-    return e.getCause() instanceof MessagingException ? 500 : 503;
+    return e.getCause() instanceof MessagingException || e instanceof LinkedFileException
+        ? 500
+        : 503;
   }
 
   // The sanitizer would treat slashes, as in 11/16, as directory separators.
@@ -322,9 +357,5 @@ final class ApiHandler implements HttpHandler {
     }
     Charset charset = AttachmentPreviewSupport.previewCharset(summary.contentType());
     Http.sendJson(exchange, 200, JsonViews.textPreview(bytes, charset));
-  }
-
-  private static String blankToNull(String value) {
-    return value == null || value.isBlank() ? null : value;
   }
 }

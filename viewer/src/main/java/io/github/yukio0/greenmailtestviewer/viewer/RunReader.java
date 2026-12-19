@@ -45,7 +45,8 @@ final class RunReader {
 
   private final RecordFileReader files;
   private final MailReader mailReader;
-  private final String sourceId;
+  // The ID of the run, which the IDs of its mails start with.
+  private final String id;
   private final String name;
   private final Path directory;
   // The size changes too when the finish time is added, even where times are stored in whole
@@ -58,13 +59,15 @@ final class RunReader {
   private final Map<Path, Skipped> skipped = new HashMap<>();
   private final ListedFolder testsFolder = new ListedFolder();
   private final ListedFolder messagesFolder = new ListedFolder();
+  // The numbers of the mails to read again at the next scans, until they are read again.
+  private final Set<String> mailsToReadAgain = new HashSet<>();
   private Run run;
 
   RunReader(
       RecordFileReader files, MailReader mailReader, String sourceId, String name, Path directory) {
     this.files = files;
     this.mailReader = mailReader;
-    this.sourceId = sourceId;
+    this.id = sourceId + "." + name;
     this.name = name;
     this.directory = directory;
   }
@@ -85,6 +88,28 @@ final class RunReader {
 
   boolean hasInfo() {
     return info != null;
+  }
+
+  /**
+   * Has the next scans read a mail of this run again, unless it was read again since. The mail is
+   * kept as it was read until then.
+   */
+  void readAgain(MailRecord mail) {
+    String number = mailNumber(mail.id());
+    // Compared by identity: a mail that was read again since is not read once more.
+    if (number != null && mails.get(number) == mail) {
+      mailsToReadAgain.add(number);
+    }
+  }
+
+  private String mailId(String number) {
+    return id + "." + number;
+  }
+
+  /** The number of a mail of this run, or {@code null} for a mail of another run. */
+  private String mailNumber(String mailId) {
+    String prefix = id + ".";
+    return mailId.startsWith(prefix) ? mailId.substring(prefix.length()) : null;
   }
 
   private boolean scanRun() {
@@ -141,6 +166,7 @@ final class RunReader {
     run = null;
     tests.clear();
     mails.clear();
+    mailsToReadAgain.clear();
     testsFolder.forget();
     messagesFolder.forget();
   }
@@ -180,17 +206,27 @@ final class RunReader {
   }
 
   private boolean scanTests() {
-    return scanFolder("tests", testsFolder, tests, this::testRecord);
+    return scanFolder("tests", testsFolder, tests, new HashSet<>(), this::testRecord);
   }
 
   private boolean scanMails() {
-    return scanFolder("messages", messagesFolder, mails, new MailFolder());
+    if (!mailsToReadAgain.isEmpty()) {
+      messagesFolder.forget();
+    }
+    return scanFolder("messages", messagesFolder, mails, mailsToReadAgain, new MailFolder());
   }
 
+  /**
+   * Reads the records of a folder that were not read yet, those of {@code readAgain}, and those
+   * whose files were replaced. These keep what was read of them until they are read again or turn
+   * out to be unusable, so that they are still shown while their folder or files cannot be read for
+   * a while.
+   */
   private <T> boolean scanFolder(
       String folderName,
       ListedFolder listedFolder,
       Map<String, T> records,
+      Set<String> readAgain,
       RecordFolder<T> recordFolder) {
     Path folder = directory.resolve(folderName);
     FileTime modified = lastModified(folder);
@@ -206,9 +242,22 @@ final class RunReader {
     recordFolder.leaveOutIncomplete(recordFiles, entries);
     forgetSkippedFilesThatAreGone(folder, recordFiles);
     boolean changed = records.keySet().retainAll(recordFiles.keySet());
+    if (listedFolder.isToCheck(modified)) {
+      // Once after each change of the folder, such as a file replaced by another, when the change
+      // settled, so that it costs nothing while the run is written. A file changed in place does
+      // not change the folder, so it is read again only when its mail is opened.
+      for (Map.Entry<String, T> record : records.entrySet()) {
+        String number = record.getKey();
+        if (recordFolder.isReplaced(number, recordFiles.get(number), record.getValue())) {
+          readAgain.add(number);
+        }
+      }
+      listedFolder.checked(modified);
+    }
+    readAgain.retainAll(records.keySet());
     Map<String, Future<FileContent>> filesAhead = new HashMap<>();
     for (Map.Entry<String, Path> file : recordFiles.entrySet()) {
-      if (isNew(file.getValue(), records.containsKey(file.getKey()))) {
+      if (isNew(file.getValue(), isRead(file.getKey(), records, readAgain))) {
         Path path = file.getValue();
         filesAhead.put(file.getKey(), files.readFileAhead(path));
         recordFolder.readAhead(file.getKey(), path);
@@ -217,7 +266,7 @@ final class RunReader {
     boolean complete = true;
     for (Map.Entry<String, Path> file : recordFiles.entrySet()) {
       String number = file.getKey();
-      if (records.containsKey(number) || isSkipped(file.getValue())) {
+      if (isRead(number, records, readAgain) || isSkipped(file.getValue())) {
         continue;
       }
       T record;
@@ -231,12 +280,18 @@ final class RunReader {
             e.modified(),
             recordFolder.alsoReadFrom(number, file.getValue()),
             recordFolder.alsoModifiedBeforeRead(number));
+        readAgain.remove(number);
+        changed |= records.remove(number) != null;
         continue;
       }
       if (record == null) {
         complete = false;
         continue;
       }
+      readAgain.remove(number);
+      // A file skipped before and usable now, so that its folder is left alone again while it does
+      // not change.
+      skipped.remove(file.getValue());
       records.put(number, record);
       changed = true;
     }
@@ -247,11 +302,7 @@ final class RunReader {
   private TestRecord testRecord(String number, Path file, JsonNode json) {
     return new TestRecord(
         text(json, "kind"),
-        text(json, "testClass"),
-        text(json, "classDisplayName"),
-        text(json, "testMethod"),
-        text(json, "displayName"),
-        text(json, "uniqueId"),
+        testRef(json),
         timestamp(json, "finishedAt"),
         text(json, "result"),
         text(json, "stage"),
@@ -261,6 +312,8 @@ final class RunReader {
   private final class MailFolder implements RecordFolder<MailRecord> {
     private final Map<String, Future<MailSummary>> summariesAhead = new HashMap<>();
     private final Map<String, FileTime> emlModified = new HashMap<>();
+    // Taken before the file is read, so that a file replaced meanwhile is read again later.
+    private final Map<String, String> emlVersions = new HashMap<>();
 
     @Override
     public void leaveOutIncomplete(Map<String, Path> recordFiles, List<Path> entries) {
@@ -276,7 +329,8 @@ final class RunReader {
     public void readAhead(String number, Path file) {
       Path eml = emlOf(number, file);
       emlModified.put(number, lastModified(eml));
-      summariesAhead.put(number, files.readAhead(() -> mailReader.summarize(mailReader.read(eml))));
+      emlVersions.put(number, OutputFiles.version(eml));
+      summariesAhead.put(number, files.readAhead(() -> summarize(eml)));
     }
 
     @Override
@@ -301,16 +355,23 @@ final class RunReader {
       List<String> deliveredTo = new ArrayList<>();
       json.path("deliveredTo").forEach(address -> deliveredTo.add(address.asText()));
       List<TestRef> candidates = new ArrayList<>();
-      json.path("candidates").forEach(candidate -> candidates.add(testRef(candidate)));
+      json.path("candidates").forEach(candidate -> candidates.add(candidateRef(candidate)));
       return new MailRecord(
-          sourceId + "." + name + "." + number,
+          mailId(number),
           eml,
           text(json, "phase"),
           testRef(json),
           timestamp(json, "capturedAt"),
           deliveredTo,
           candidates,
-          summary);
+          summary,
+          emlVersions.get(number));
+    }
+
+    @Override
+    public boolean isReplaced(String number, Path file, MailRecord mail) {
+      // Only the .eml file, which the screen checks too when the mail is opened.
+      return !Objects.equals(OutputFiles.version(emlOf(number, file)), mail.fileVersion());
     }
 
     private MailSummary summary(String number, Path eml) throws IOException {
@@ -324,7 +385,12 @@ final class RunReader {
         }
       }
       emlModified.put(number, lastModified(eml));
-      return mailReader.summarize(mailReader.read(eml));
+      emlVersions.put(number, OutputFiles.version(eml));
+      return summarize(eml);
+    }
+
+    private MailSummary summarize(Path eml) throws IOException {
+      return mailReader.summarize(mailReader.read(files.outputDirectory(), eml));
     }
 
     @Override
@@ -368,6 +434,10 @@ final class RunReader {
         e.toString());
   }
 
+  private static boolean isRead(String number, Map<String, ?> records, Set<String> readAgain) {
+    return records.containsKey(number) && !readAgain.contains(number);
+  }
+
   private boolean isNew(Path file, boolean read) {
     return !read && !skipped.containsKey(file);
   }
@@ -402,7 +472,7 @@ final class RunReader {
     if (run == null) {
       run =
           new Run(
-              sourceId + "." + name,
+              id,
               name,
               startedAt,
               timestamp(info, "finishedAt"),
@@ -434,12 +504,23 @@ final class RunReader {
   }
 
   private static TestRef testRef(JsonNode json) {
+    return testRef(json, null);
+  }
+
+  // Candidates recorded before version 0.2.0 have no phase. They were all tests.
+  private static TestRef candidateRef(JsonNode json) {
+    String phase = text(json, "phase");
+    return testRef(json, phase == null ? MailRecord.PHASE_TEST : phase);
+  }
+
+  private static TestRef testRef(JsonNode json, String phase) {
     return new TestRef(
         text(json, "testClass"),
         text(json, "classDisplayName"),
         text(json, "testMethod"),
         text(json, "displayName"),
-        text(json, "uniqueId"));
+        text(json, "uniqueId"),
+        phase);
   }
 
   /**
@@ -449,18 +530,34 @@ final class RunReader {
    */
   private static final class ListedFolder {
     private FileTime modified;
+    // The modification time of the folder when the files read from it were last checked.
+    private FileTime checked;
 
     boolean isUnchanged(FileTime now) {
       return modified != null && modified.equals(now);
     }
 
+    /** Whether to check the files read from the folder: once after each change, when it settled. */
+    boolean isToCheck(FileTime now) {
+      return isSettled(now) && !now.equals(checked);
+    }
+
+    void checked(FileTime now) {
+      checked = now;
+    }
+
     void listed(FileTime before, boolean complete) {
-      boolean settled = before != null && before.toInstant().isBefore(Instant.now().minus(SETTLED));
-      modified = complete && settled ? before : null;
+      // Only once the files were checked after the change, which is done when it settled. It may
+      // settle only while the folder is read, after the check was left out.
+      modified = complete && before != null && before.equals(checked) ? before : null;
     }
 
     void forget() {
       modified = null;
+    }
+
+    private static boolean isSettled(FileTime modified) {
+      return modified != null && modified.toInstant().isBefore(Instant.now().minus(SETTLED));
     }
   }
 
@@ -470,6 +567,10 @@ final class RunReader {
     default void readAhead(String number, Path file) {}
 
     T record(String number, Path file, JsonNode json) throws UnusableFileException;
+
+    default boolean isReplaced(String number, Path file, T record) {
+      return false;
+    }
 
     default Path alsoReadFrom(String number, Path file) {
       return null;

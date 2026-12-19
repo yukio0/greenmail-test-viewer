@@ -89,6 +89,27 @@ class HtmlMailSanitizerTest {
   }
 
   @Test
+  void opensSvgLinksWithAnXlinkAddressLikeTheOthers() {
+    String sanitized =
+        sanitizer.sanitize(
+            "<svg><a xlink:href=\"https://example.com/chart\"><text>Chart</text></a>"
+                + "<a xlink:href=\"#top\"><text>Top</text></a>"
+                + "<a href=\"https://example.com/new\" xlink:href=\"https://example.com/old\">"
+                + "<text>New</text></a></svg>"
+                + "<a xlink:href=\"https://example.com/html\">Not a link</a>");
+
+    assertThat(sanitized)
+        .contains(
+            "<a href=\"https://example.com/chart\" target=\"_blank\""
+                + " rel=\"noopener noreferrer\"><text>Chart</text></a>",
+            "<a href=\"about:srcdoc#top\"><text>Top</text></a>",
+            "<a href=\"https://example.com/new\" target=\"_blank\""
+                + " rel=\"noopener noreferrer\"><text>New</text></a>",
+            "<a xlink:href=\"https://example.com/html\">Not a link</a>")
+        .doesNotContain("example.com/old");
+  }
+
+  @Test
   void opensTheAreasOfAnImageMapInANewTab() {
     String sanitized =
         sanitizer.sanitize(
@@ -171,7 +192,8 @@ class HtmlMailSanitizerTest {
         sanitizer.sanitize(
             "<link rel=\"stylesheet\" href=\"https://example.com/mail.css\""
                 + " referrerpolicy=\"unsafe-url\">"
-                + "<img src=\"https://example.com/logo.png\" ReferrerPolicy=\"unsafe-url\" alt=\"\">"
+                + "<img src=\"https://example.com/logo.png\" ReferrerPolicy=\"unsafe-url\""
+                + " alt=\"\">"
                 + "<a href=\"https://example.com/\" referrerpolicy=\"origin\">Shop</a>");
 
     assertThat(sanitized)
@@ -353,7 +375,8 @@ class HtmlMailSanitizerTest {
         sanitizer.sanitize(
             "<style>"
                 + style
-                + "</style><div style=\"background: url(//example.com/2.png); color: green\">x</div>");
+                + "</style>"
+                + "<div style=\"background: url(//example.com/2.png); color: green\">x</div>");
 
     assertThat(sanitized)
         .contains(
@@ -384,7 +407,8 @@ class HtmlMailSanitizerTest {
         sanitizer.sanitize(
             "<center><div role=\"presentation\" data-id=\"7\" aria-hidden=\"true\" width=\"600\">"
                 + "<picture><source srcset=\"cid:logo\"><img src=\"cid:logo\" alt=\"logo\">"
-                + "</picture><svg width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>"
+                + "</picture>"
+                + "<svg width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>"
                 + "<noscript>No scripts</noscript></div></center>");
 
     assertThat(sanitized)
@@ -410,7 +434,8 @@ class HtmlMailSanitizerTest {
                 + "<link rel=\"stylesheet\" href=\"javascript:alert(1)\">"
                 + "<link rel=\"dns-prefetch\" href=\"//example.com\">"
                 + "<link rel=\"preload\" href=\"https://example.com/a.js\" as=\"script\">"
-                + "<a href=\"https://example.com/page\" ping=\"https://example.com/ping\">Page</a>");
+                + "<a href=\"https://example.com/page\" ping=\"https://example.com/ping\">"
+                + "Page</a>");
 
     assertThat(sanitized)
         .isEqualTo(
@@ -429,6 +454,26 @@ class HtmlMailSanitizerTest {
                 + "<svg><a xlink:href=\"javascript:alert(1)\"><text>b</text></a></svg>");
 
     assertThat(sanitized).doesNotContainIgnoringCase("script:");
+  }
+
+  @Test
+  void removesSvgAnimationsThatWouldChangeLinksAfterTheCheck() {
+    String sanitized =
+        sanitizer.sanitize(
+            "<svg><a href=\"https://example.com/\">"
+                + "<set attributeName=\"href\" to=\"javascript:alert(1)\"/>"
+                + "<animate attributeName=\" XLINK:Href \" values=\"#a;javascript:alert(2)\"/>"
+                + "<set attributeName=\"xl:href\" to=\"javascript:alert(3)\"/>"
+                + "<set attributeName=\"target\" to=\"_self\"/>"
+                + "<set attributeName=\"onclick\" to=\"alert(4)\"/>"
+                + "<animate attributeName=\"opacity\" from=\"0\" to=\"1\" dur=\"1s\"/>"
+                + "<text>Shop</text></a></svg>");
+
+    assertThat(sanitized)
+        .doesNotContainIgnoringCase("script:")
+        .doesNotContain("_self", "alert")
+        .containsIgnoringCase("<animate attributename=\"opacity\"")
+        .contains("<text>Shop</text>");
   }
 
   @Test

@@ -163,6 +163,26 @@ class LiveUpdateScreenTest extends ScreenTestBase {
   }
 
   @Test
+  void theReadProblemsCloseWithTheLastProblem() throws IOException {
+    RunFiles run = writeRun();
+    Path broken = run.directory().resolve("tests/000098.json");
+    Files.writeString(broken, "{ not json");
+    open();
+    page.locator("#problems-button").click();
+    assertThat(page.locator("#problems-panel")).isVisible();
+
+    Files.delete(broken);
+    readRecordsAgain();
+    assertThat(page.locator("#problems-button")).isHidden();
+    Files.writeString(broken, "{ not json");
+    readRecordsAgain();
+
+    assertThat(page.locator("#problems-button")).isVisible();
+    assertThat(page.locator("#problems-button")).hasAttribute("aria-expanded", "false");
+    assertThat(page.locator("#problems-panel")).isHidden();
+  }
+
+  @Test
   void theCloseButtonOfTheRunInformationKeepsTheFocusWhenANewRunIsShown() {
     writeRun();
     open();
@@ -421,6 +441,168 @@ class LiveUpdateScreenTest extends ScreenTestBase {
 
     assertThat(detailHeading()).hasText("Welcome again");
     assertThat(tabPanel()).containsText("Body of Welcome again");
+
+    // The list as well, once the mail was read again.
+    readRecordsAgain();
+    assertThat(card("Welcome again")).isVisible();
+  }
+
+  @Test
+  void theControlsOfAMailWhoseFileWasReplacedKeepTheFocus() throws IOException {
+    RunFiles run = output.run("run1", START.toString());
+    Path eml = run.directory().resolve("messages").resolve("000001.eml");
+    run.testMail(
+        SIGNUP,
+        "sendsWelcome",
+        RecordFiles.eml("Welcome aboard", "Confirm at https://example.com/confirm?token=1")
+            .getBytes(StandardCharsets.UTF_8),
+        START.plusSeconds(1).toString());
+    open();
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+    Locator download =
+        detail()
+            .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download .eml"));
+
+    download.focus();
+    Files.writeString(
+        eml, RecordFiles.eml("Welcome again", "Confirm at https://example.com/confirm?token=2"));
+    run.testMail(SIGNUP, "sendsReminder", "Friendly reminder", START.plusSeconds(2).toString());
+    readRecordsAgain();
+    assertThat(detailHeading()).hasText("Welcome again");
+    assertThat(download).isFocused();
+
+    // A link whose address changed keeps it too, as the links are told apart by their order.
+    tab("Links").click();
+    Locator copy =
+        tabPanel().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Copy"));
+    copy.focus();
+    Files.writeString(
+        eml, RecordFiles.eml("Welcome back", "Confirm at https://example.com/confirm?token=3"));
+    run.testMail(SIGNUP, "sendsGoodbye", "Goodbye", START.plusSeconds(3).toString());
+    readRecordsAgain();
+    assertThat(detailHeading()).hasText("Welcome back");
+    assertThat(tabPanel()).containsText("token=3");
+    assertThat(copy).isFocused();
+  }
+
+  @Test
+  void aShownMailIsNotLoadedAgainWhenOnlyWhatTheRecordsTellAboutItChanges() {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());
+    open();
+    Pattern mail = Pattern.compile("/api/messages/[^/?]+$");
+    List<String> loaded = new ArrayList<>();
+    page.onRequest(request -> {
+      if (mail.matcher(request.url()).find()) {
+        loaded.add(request.url());
+      }
+    });
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+    assertThat(detail()).not().containsText("sendsWelcome failed");
+
+    run.test(SIGNUP, "sendsWelcome", "failed", START.plusSeconds(2).toString());
+    run.testMail(SIGNUP, "sendsReminder", "Friendly reminder", START.plusSeconds(3).toString());
+    readRecordsAgain();
+
+    assertThat(card("Friendly reminder")).isVisible();
+    assertThat(detail()).containsText("java.lang.AssertionError: sendsWelcome failed");
+    assertEquals(1, loaded.size());
+  }
+
+  @Test
+  void theControlsOfAShownMailKeepTheFocusWhenWhatTheRecordsTellAboutItChanges() {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());
+    open();
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+    Locator download =
+        detail()
+            .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download .eml"));
+    Locator moreDetails = detail().locator(".detail-more summary");
+
+    download.focus();
+    run.test(SIGNUP, "sendsWelcome", "failed", START.plusSeconds(2).toString());
+    readRecordsAgain();
+    assertThat(detail()).containsText("java.lang.AssertionError: sendsWelcome failed");
+    assertThat(download).isFocused();
+
+    moreDetails.focus();
+    assertThat(detail().locator(".detail-meta")).containsText("(not finished)");
+    run.finish(START.plusSeconds(3).toString());
+    readRecordsAgain();
+    assertThat(detail().locator(".detail-meta")).not().containsText("(not finished)");
+    assertThat(moreDetails).isFocused();
+  }
+
+  @Test
+  void theTestsThatDidNotPassOfAShownClassKeepTheFocusWhenTheRecordsChange() {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(INVOICE, "sendsRefund", "Refund issued", START.plusSeconds(1).toString());
+    run.test(INVOICE, "sendsRefund", "failed", START.plusSeconds(2).toString());
+    open();
+    select("InvoiceTest");
+    Locator refund =
+        detail().locator(".node-test", new Locator.LocatorOptions().setHasText("sendsRefund()"));
+    refund.focus();
+
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(3).toString());
+    readRecordsAgain();
+    assertThat(treeItem("SignupTest")).isVisible();
+    assertThat(refund).isFocused();
+
+    run.test(INVOICE, "sendsInvoice", "failed", START.plusSeconds(4).toString());
+    readRecordsAgain();
+    assertThat(detail().locator(".node-test")).hasCount(2);
+    assertThat(refund).isFocused();
+
+    page.keyboard().press("Enter");
+    assertThat(treeItem("sendsRefund()")).hasAttribute("aria-selected", "true");
+  }
+
+  @Test
+  void aDownloadThatFailsWhileWhatTheRecordsTellAboutItsMailChangesTellsSo() {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());
+    open();
+    card("Welcome aboard").click();
+    assertThat(detailHeading()).hasText("Welcome aboard");
+
+    List<Route> held = new ArrayList<>();
+    page.route("**/raw", held::add);
+    detail()
+        .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Download .eml"))
+        .click();
+    page.waitForCondition(() -> !held.isEmpty());
+    run.test(SIGNUP, "sendsWelcome", "failed", START.plusSeconds(2).toString());
+    readRecordsAgain();
+    assertThat(detail()).containsText("java.lang.AssertionError: sendsWelcome failed");
+    held.get(0).abort();
+
+    assertThat(detail().locator(".detail-info .action-status"))
+        .hasText(
+            "The viewer cannot be reached. It may have stopped. Try again once it is running.");
+    forgetFailedRequests();
+  }
+
+  @Test
+  void theShowMoreButtonKeepsTheFocusWhenNewMailsArrive() {
+    RunFiles run = output.run("run1", START.toString());
+    for (int i = 1; i <= 205; i++) {
+      run.testMail(SIGNUP, "sendsMany", "Mail " + i, START.plusSeconds(i).toString());
+    }
+    open();
+    assertThat(cards()).hasCount(200);
+    page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Show 5 more")).focus();
+
+    run.testMail(SIGNUP, "sendsMany", "Mail 206", START.plusSeconds(206).toString());
+    readRecordsAgain();
+
+    assertThat(page.locator("#list .list-more")).containsText("Showing 200 of 206");
+    assertThat(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Show 6 more")))
+        .isFocused();
   }
 
   @Test
@@ -608,7 +790,8 @@ class LiveUpdateScreenTest extends ScreenTestBase {
     card("Welcome aboard").click();
     assertThat(detailHeading()).hasText("Welcome aboard");
 
-    Pattern mail = Pattern.compile("/api/messages/[^/?]+$");
+    // A mail that is shown is checked through its record.
+    Pattern mail = Pattern.compile("/api/messages/[^/?]+/record$");
     List<Route> held = new ArrayList<>();
     boolean[] listFailed = {false};
     page.route(
@@ -803,6 +986,28 @@ class LiveUpdateScreenTest extends ScreenTestBase {
     assertThat(detailHeading()).hasText("Friendly reminder");
     assertThat(arrived.locator(".new-marker")).hasCount(0);
     assertThat(page.locator("#list-new")).isHidden();
+  }
+
+  @Test
+  void theFocusGoesToTheOrderWhenTheNewMailsAreGoneWhileTheirButtonHasIt() throws IOException {
+    RunFiles run = output.run("run1", START.toString());
+    run.testMail(SIGNUP, "sendsWelcome", "Welcome aboard", START.plusSeconds(1).toString());
+    open();
+    assertThat(cards()).hasCount(1);
+    run.testMail(SIGNUP, "sendsReminder", "Friendly reminder", START.plusSeconds(2).toString());
+    readRecordsAgain();
+    Locator newMails = page.locator("#list-new");
+    assertThat(newMails).hasText("1 new");
+    newMails.focus();
+
+    Path messages = run.directory().resolve("messages");
+    Files.delete(messages.resolve("000002.json"));
+    Files.delete(messages.resolve("000002.eml"));
+    readRecordsAgain();
+
+    assertThat(card("Friendly reminder")).hasCount(0);
+    assertThat(newMails).isHidden();
+    assertThat(page.locator("#list-order")).isFocused();
   }
 
   @Test

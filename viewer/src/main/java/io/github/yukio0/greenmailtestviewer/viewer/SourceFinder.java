@@ -17,9 +17,10 @@ import java.util.Set;
 
 /**
  * Finds output directories by their marker file, not by their name, below the {@code --dir}
- * directories. Links are not followed, so that nothing is found twice.
+ * directories. Links are not followed, so that nothing is found twice. Not final, so that tests can
+ * hold up a search.
  */
-final class SourceFinder {
+class SourceFinder {
 
   static final String MARKER_FILE_NAME = "greenmail-test-viewer.json";
 

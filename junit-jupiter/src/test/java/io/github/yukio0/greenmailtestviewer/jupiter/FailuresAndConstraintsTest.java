@@ -16,7 +16,6 @@ import io.github.yukio0.greenmailtestviewer.jupiter.samples.OverlappingExecution
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.PerMethodExtensionSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.RecipientsSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.RecordingFailureSamples;
-import io.github.yukio0.greenmailtestviewer.jupiter.samples.RecordingFailureSamples.BreakingGreenMail;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.SameTestInTwoExecutionsSample;
 import io.github.yukio0.greenmailtestviewer.jupiter.samples.SharedGreenMail;
 import java.io.BufferedReader;
@@ -36,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -405,6 +405,44 @@ class FailuresAndConstraintsTest {
       }
     }
 
+    @Test
+    void aMailSentAfterAllWhileATestOfAnotherClassRunsListsTheClassAndTheTest() throws IOException {
+      ConstraintSamples.EndsWhileAnotherClassRuns.GREEN_MAIL.start();
+      ConstraintSamples.EndsWhileAnotherClassRuns.otherTestStarted = new CountDownLatch(1);
+      ConstraintSamples.EndsWhileAnotherClassRuns.mailCollected = new CountDownLatch(1);
+      try {
+        Map<String, String> parallelClasses = parallelExecution();
+        parallelClasses.put("junit.jupiter.execution.parallel.mode.classes.default", "concurrent");
+        run(
+            parallelClasses,
+            true,
+            ConstraintSamples.EndsWhileAnotherClassRuns.class,
+            ConstraintSamples.RunsWhileAnotherClassEnds.class);
+        RecordedRun run = RecordedRun.read(outputDirectory);
+
+        RecordedMail mail = run.mail("after all while another class runs");
+        assertThat(mail.phase()).isEqualTo("ambiguous");
+        List<String> candidates = new ArrayList<>();
+        mail.json
+            .path("candidates")
+            .forEach(candidate ->
+                candidates.add(
+                    candidate.path("phase").asText()
+                        + " "
+                        + candidate.path("testClass").asText()
+                        + " "
+                        + candidate.path("testMethod").asText()));
+        assertThat(candidates)
+            .containsExactly(
+                "outsideTest "
+                    + ConstraintSamples.EndsWhileAnotherClassRuns.class.getName()
+                    + " null",
+                "test " + ConstraintSamples.RunsWhileAnotherClassEnds.class.getName() + " waits");
+      } finally {
+        ConstraintSamples.EndsWhileAnotherClassRuns.GREEN_MAIL.stop();
+      }
+    }
+
     private List<String> candidateMethods(RecordedMail mail) {
       List<String> methods = new ArrayList<>();
       mail.json.path("candidates").forEach(test -> methods.add(test.path("testMethod").asText()));
@@ -493,10 +531,10 @@ class FailuresAndConstraintsTest {
     @Test
     void aTestRunningWhenRecordingStoppedDoesNotShareTheMailsOfALaterExecution()
         throws IOException {
-      BreakingGreenMail.GREEN_MAIL.start();
+      RecordingFailureSamples.BreakingGreenMail.GREEN_MAIL.start();
       try {
         run(Collections.emptyMap(), true, RecordingFailureSamples.StopsRecordingDuringATest.class);
-        BreakingGreenMail.broken = false;
+        RecordingFailureSamples.BreakingGreenMail.broken = false;
 
         RecordedRun run = runSamples(RecordingFailureSamples.UsesTheSameGreenMailLater.class);
 
@@ -504,8 +542,8 @@ class FailuresAndConstraintsTest {
         assertThat(mail.phase()).isEqualTo("test");
         assertThat(mail.testMethod()).isEqualTo("sends");
       } finally {
-        BreakingGreenMail.broken = false;
-        BreakingGreenMail.GREEN_MAIL.stop();
+        RecordingFailureSamples.BreakingGreenMail.broken = false;
+        RecordingFailureSamples.BreakingGreenMail.GREEN_MAIL.stop();
       }
     }
   }
@@ -736,6 +774,28 @@ class FailuresAndConstraintsTest {
     }
 
     @Test
+    void createsARunWhileAnotherCopyOfTheExtensionInThisJvmHoldsTheLockOfTheRuns()
+        throws IOException {
+      createFinishedRun("20200101-000001-1");
+      Path runsLock =
+          Files.createDirectories(outputDirectory.resolve("runs"))
+              .resolve(RunWriter.RUNS_LOCK_FILE_NAME);
+      // A copy loaded by another class loader does not share the synchronization of RunWriter, and
+      // Java refuses a second lock in the same JVM rather than waiting for it.
+      try (FileChannel channel =
+              FileChannel.open(runsLock, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+          FileLock lock = channel.lock()) {
+        RunWriter writer = RunWriter.create(outputDirectory, 0);
+        writer.finish();
+
+        assertThat(writer.runDirectory().resolve("run.json")).exists();
+        assertThat(outputDirectory.resolve("runs/20200101-000001-1"))
+            .as("old run, not deleted without the lock")
+            .isDirectory();
+      }
+    }
+
+    @Test
     void finishedRunHasItsFinishTimeAndNoLongerHoldsTheLock() throws IOException {
       RecordedRun run = runSamples(RecipientsSample.class);
 
@@ -825,6 +885,8 @@ class FailuresAndConstraintsTest {
     void usesTheDefaultForAnInvalidNumberOfRunsToKeep() {
       assertThat(OldRuns.keepRuns(null)).isEqualTo(20);
       assertThat(OldRuns.keepRuns("5")).isEqualTo(5);
+      assertThat(OldRuns.keepRuns(" 5　")).isEqualTo(5);
+      assertThat(OldRuns.keepRuns("　")).isEqualTo(20);
       assertThat(OldRuns.keepRuns("0")).isEqualTo(0);
       assertThat(OldRuns.keepRuns("-1")).isEqualTo(20);
       assertThat(OldRuns.keepRuns("many")).isEqualTo(20);
@@ -937,9 +999,10 @@ class FailuresAndConstraintsTest {
     }
 
     @Test
-    void aFailedDynamicTestLogsTheLinkToItsMailsInTheViewer() {
+    void aFailedDynamicTestLogsTheLinkToItsMailsInTheViewer() throws IOException {
       try (CapturedLogs logs = new CapturedLogs(GreenMailTestViewerExtension.class)) {
         run(Collections.emptyMap(), false, DynamicTestsSample.class);
+        String runName = RecordedRun.read(outputDirectory).runDirectory().getFileName().toString();
 
         String uniqueId = factory + "/[test-factory:signup()]/[dynamic-test:#2]";
         assertThat(logs.infos())
@@ -947,7 +1010,11 @@ class FailuresAndConstraintsTest {
             .anySatisfy(message ->
                 assertThat(message)
                     .startsWith("fails failed.")
-                    .endsWith("#test=" + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8)));
+                    .endsWith(
+                        "#test="
+                            + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8)
+                            + "&runName="
+                            + runName));
       }
     }
 
@@ -974,9 +1041,10 @@ class FailuresAndConstraintsTest {
     private static final String LINK = "GreenMail Test Viewer";
 
     @Test
-    void aFailedTestLogsTheLinkToItsMailsInTheViewer() {
+    void aFailedTestLogsTheLinkToItsMailsInTheViewer() throws IOException {
       try (CapturedLogs logs = new CapturedLogs(GreenMailTestViewerExtension.class)) {
         run(Collections.emptyMap(), false, LifecycleFailureSamples.BeforeEachFails.class);
+        String runName = RecordedRun.read(outputDirectory).runDirectory().getFileName().toString();
 
         String uniqueId =
             "[engine:junit-jupiter]/[class:"
@@ -989,7 +1057,9 @@ class FailuresAndConstraintsTest {
             .startsWith("neverRuns() failed.")
             .endsWith(
                 "http://127.0.0.1:3080/#test="
-                    + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8));
+                    + URLEncoder.encode(uniqueId, StandardCharsets.UTF_8)
+                    + "&runName="
+                    + runName);
       }
     }
 

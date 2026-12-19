@@ -34,6 +34,16 @@ class OutputDirectoryTest {
   }
 
   @Test
+  void leavesOutTheSpacesAroundAConfiguredDirectory() {
+    // Such as at the end of a line of junit-platform.properties, which java.util.Properties keeps.
+    assertThat(OutputDirectory.resolve(Optional.of(" build/reports/mail \t"), workingDirectory))
+        .isEqualTo(workingDirectory.resolve("build").resolve("reports").resolve("mail"));
+    // Full-width spaces too, such as typed while a Japanese input method is on.
+    assertThat(OutputDirectory.resolve(Optional.of("　build/reports/mail　"), workingDirectory))
+        .isEqualTo(workingDirectory.resolve("build").resolve("reports").resolve("mail"));
+  }
+
+  @Test
   void usesAConfiguredAbsoluteDirectoryAsIs(@TempDir Path elsewhere) {
     assertThat(OutputDirectory.resolve(Optional.of(elsewhere.toString()), workingDirectory))
         .isEqualTo(elsewhere);
@@ -42,6 +52,8 @@ class OutputDirectoryTest {
   @Test
   void ignoresABlankConfiguration() {
     assertThat(OutputDirectory.resolve(Optional.of(" "), workingDirectory))
+        .isEqualTo(workingDirectory.resolve("build").resolve("greenmail-test-viewer"));
+    assertThat(OutputDirectory.resolve(Optional.of("　"), workingDirectory))
         .isEqualTo(workingDirectory.resolve("build").resolve("greenmail-test-viewer"));
   }
 }

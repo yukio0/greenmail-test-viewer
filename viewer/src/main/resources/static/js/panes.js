@@ -17,25 +17,22 @@ export function setUpPaneResizers(layout) {
       layout.style.setProperty(pane.variable, `${sizes[name]}px`);
     }
   }
-  for (const handle of layout.querySelectorAll("[data-resize]")) {
+  const handles = [...layout.querySelectorAll("[data-resize]")];
+  // Each pane also changes size with the window and with what the layout shows.
+  const observer = new ResizeObserver(() => handles.forEach((handle) => showSize(layout, handle)));
+  observer.observe(layout);
+  for (const handle of handles) {
     const name = handle.dataset.resize ?? "";
     const pane = PANES[name];
-    const element = handle.parentElement;
     handle.setAttribute("aria-valuemin", String(pane.min));
-    handle.setAttribute("aria-valuemax", String(pane.max));
+    observer.observe(handle.parentElement);
+    showSize(layout, handle);
 
-    const current = () => {
-      const box = element.getBoundingClientRect();
-      return pane.axis === "x" ? box.width : box.top - layout.getBoundingClientRect().top;
-    };
+    const current = () => paneSize(layout, handle);
     const resize = (size) => {
-      const max =
-        pane.axis === "x"
-          ? Math.min(pane.max, layout.clientWidth - otherWidths(layout, name) - MIN_REST.x)
-          : Math.min(pane.max, layout.clientHeight - MIN_REST.y);
-      const clamped = Math.round(Math.max(pane.min, Math.min(max, size)));
+      const clamped = Math.round(Math.max(pane.min, Math.min(maxSize(layout, name), size)));
       layout.style.setProperty(pane.variable, `${clamped}px`);
-      handle.setAttribute("aria-valuenow", String(clamped));
+      showSize(layout, handle);
       sizes[name] = clamped;
     };
 
@@ -62,7 +59,8 @@ export function setUpPaneResizers(layout) {
       handle.addEventListener("pointercancel", onEnd);
     });
     handle.addEventListener("keydown", (event) => {
-      const [smaller, larger] = pane.axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+      const [smaller, larger] =
+        pane.axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
       const targets = {
         [smaller]: current() - KEY_STEP,
         [larger]: current() + KEY_STEP,
@@ -79,10 +77,39 @@ export function setUpPaneResizers(layout) {
     handle.addEventListener("dblclick", () => {
       layout.style.removeProperty(pane.variable);
       delete sizes[name];
-      handle.removeAttribute("aria-valuenow");
+      showSize(layout, handle);
       save(sizes);
     });
   }
+}
+
+// The width of the pane of the handle, or for the top pane its height.
+function paneSize(layout, handle) {
+  const box = handle.parentElement.getBoundingClientRect();
+  return PANES[handle.dataset.resize ?? ""].axis === "x"
+    ? box.width
+    : box.top - layout.getBoundingClientRect().top;
+}
+
+// The size that the pane has, which a separator that can take the focus must tell, and the largest
+// that it can be given. A hidden handle is left as it is, as its pane has no size then.
+function showSize(layout, handle) {
+  if (handle.offsetParent != null) {
+    const name = handle.dataset.resize ?? "";
+    const size = Math.round(paneSize(layout, handle));
+    const largest = Math.round(Math.max(PANES[name].min, maxSize(layout, name)));
+    handle.setAttribute("aria-valuenow", String(size));
+    // Not below the size, as a pane that a smaller window left larger can only be made smaller.
+    handle.setAttribute("aria-valuemax", String(Math.max(size, largest)));
+  }
+}
+
+// The largest size that leaves room for the rest of the layout.
+function maxSize(layout, name) {
+  const pane = PANES[name];
+  return pane.axis === "x"
+    ? Math.min(pane.max, layout.clientWidth - otherWidths(layout, name) - MIN_REST.x)
+    : Math.min(pane.max, layout.clientHeight - MIN_REST.y);
 }
 
 function otherWidths(layout, name) {
@@ -108,6 +135,5 @@ function load() {
 function save(sizes) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(sizes));
-  } catch {
-  }
+  } catch {}
 }

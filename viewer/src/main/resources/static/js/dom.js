@@ -44,6 +44,16 @@ export function replace(element, ...children) {
   append(element, children);
 }
 
+// What the detail pane or one of its tabs shows instead of its content, such as while it loads.
+export function emptyDetail(title, description) {
+  return h(
+    "div",
+    { className: "empty-detail" },
+    h("h3", { text: title }),
+    description != null ? h("p", { text: description }) : null,
+  );
+}
+
 // A frame that runs nothing and has no access to the viewer; its links may open in a new tab.
 // The server sanitizes the HTML first.
 export function sandboxedFrame(html, title) {

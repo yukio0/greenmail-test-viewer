@@ -34,6 +34,12 @@ final class Http {
     return parameters;
   }
 
+  /** The value of a query parameter, or {@code null} if it is missing or blank. */
+  static String parameter(Map<String, String> query, String name) {
+    String value = query.get(name);
+    return value == null || value.isBlank() ? null : value;
+  }
+
   private static String decodeQuery(String value) {
     try {
       return URLDecoder.decode(value, StandardCharsets.UTF_8);

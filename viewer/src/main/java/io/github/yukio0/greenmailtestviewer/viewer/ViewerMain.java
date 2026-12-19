@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.net.BindException;
+import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.time.Duration;
 
 /** Starts the viewer: {@code java -jar greenmail-test-viewer.jar [options]}. */
 public final class ViewerMain {
@@ -92,11 +94,7 @@ public final class ViewerMain {
       return;
     }
     if (store.snapshot().sources().isEmpty()) {
-      LOGGER.log(
-          Level.INFO,
-          "No records found yet. Run tests with @GreenMailTestViewer; new records are found within"
-              + " {0} seconds.",
-          RecordStore.DISCOVERY_INTERVAL.getSeconds());
+      LOGGER.log(Level.INFO, noRecordsYet(store.discoveryInterval()));
     }
     if (options.staticDirectory() != null) {
       LOGGER.log(
@@ -117,8 +115,17 @@ public final class ViewerMain {
     }
   }
 
+  // Rounded up, and only about: the search after the wait takes time too.
+  static String noRecordsYet(Duration discoveryInterval) {
+    long seconds = (discoveryInterval.toMillis() + 999) / 1000;
+    return "No records found yet. Run tests with @GreenMailTestViewer; new records are found within"
+        + " about "
+        + seconds
+        + " seconds.";
+  }
+
   static String listenError(String host, int port, IOException e) {
-    String error = "Could not listen on " + host + ":" + port + ": " + e.getMessage();
+    String error = "Could not listen on " + hostAndPort(host, port) + ": " + e.getMessage();
     if (!(e instanceof BindException) || port == 0) {
       return error;
     }
@@ -128,9 +135,23 @@ public final class ViewerMain {
         + port
         + ", start the viewer with another port, such as --port "
         + other
-        + ", and set the JUnit configuration parameter greenmail.testviewer.viewer-url to"
-        + " http://127.0.0.1:"
-        + other
+        + ", and set the JUnit configuration parameter greenmail.testviewer.viewer-url to "
+        + origin(host, other)
         + ", so that the links logged for failed tests open this viewer.";
+  }
+
+  // As the viewer tells it once it runs.
+  private static String origin(String host, int port) {
+    InetSocketAddress address = new InetSocketAddress(host, port);
+    if (address.isUnresolved()) {
+      return "http://" + hostAndPort(host, port);
+    }
+    return ViewerServer.origin(address.getAddress(), port);
+  }
+
+  // An IPv6 address in brackets, as in a URL, so that the port can be told apart from it.
+  private static String hostAndPort(String host, int port) {
+    boolean ipv6 = host.contains(":") && !host.startsWith("[");
+    return (ipv6 ? "[" + host + "]" : host) + ":" + port;
   }
 }

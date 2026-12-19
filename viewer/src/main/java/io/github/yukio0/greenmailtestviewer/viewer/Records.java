@@ -1,6 +1,7 @@
 package io.github.yukio0.greenmailtestviewer.viewer;
 
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -149,11 +150,7 @@ final class Records {
 
   static final class TestRecord {
     private final String kind;
-    private final String testClass;
-    private final String classDisplayName;
-    private final String testMethod;
-    private final String displayName;
-    private final String uniqueId;
+    private final TestRef test;
     private final Timestamp finishedAt;
     private final String result;
     private final String stage;
@@ -161,21 +158,13 @@ final class Records {
 
     TestRecord(
         String kind,
-        String testClass,
-        String classDisplayName,
-        String testMethod,
-        String displayName,
-        String uniqueId,
+        TestRef test,
         Timestamp finishedAt,
         String result,
         String stage,
         String error) {
       this.kind = kind;
-      this.testClass = testClass;
-      this.classDisplayName = classDisplayName;
-      this.testMethod = testMethod;
-      this.displayName = displayName;
-      this.uniqueId = uniqueId;
+      this.test = test;
       this.finishedAt = finishedAt;
       this.result = result;
       this.stage = stage;
@@ -190,24 +179,29 @@ final class Records {
       return "class".equals(kind);
     }
 
+    /** The test or class, without a phase. */
+    TestRef test() {
+      return test;
+    }
+
     String testClass() {
-      return testClass;
+      return test.testClass();
     }
 
     String classDisplayName() {
-      return classDisplayName;
+      return test.classDisplayName();
     }
 
     String testMethod() {
-      return testMethod;
+      return test.testMethod();
     }
 
     String displayName() {
-      return displayName;
+      return test.displayName();
     }
 
     String uniqueId() {
-      return uniqueId;
+      return test.uniqueId();
     }
 
     Timestamp finishedAt() {
@@ -245,6 +239,9 @@ final class Records {
     private final List<String> deliveredTo;
     private final List<TestRef> candidates;
     private final MailSummary summary;
+    // The version of the mail file, as OutputFiles.version tells it, that the summary was read
+    // from. Null if it could not be read.
+    private final String fileVersion;
     private final String searchText;
 
     MailRecord(
@@ -255,7 +252,8 @@ final class Records {
         Timestamp capturedAt,
         List<String> deliveredTo,
         List<TestRef> candidates,
-        MailSummary summary) {
+        MailSummary summary,
+        String fileVersion) {
       this.id = id;
       this.eml = eml;
       this.phase = phase;
@@ -264,6 +262,7 @@ final class Records {
       this.deliveredTo = List.copyOf(deliveredTo);
       this.candidates = List.copyOf(candidates);
       this.summary = summary;
+      this.fileVersion = fileVersion;
       this.searchText = searchText(summary, test, deliveredTo, candidates);
     }
 
@@ -286,10 +285,19 @@ final class Records {
       StringBuilder text = new StringBuilder();
       for (String part : parts) {
         if (part != null) {
-          text.append(part.toLowerCase(Locale.ROOT)).append('\n');
+          text.append(searchForm(part)).append('\n');
         }
       }
       return text.toString();
+    }
+
+    /**
+     * A text as the search compares it: in lower case, and composed (NFC), so that a character
+     * written as a letter and a combining mark, as macOS writes file names, matches the single
+     * character.
+     */
+    static String searchForm(String text) {
+      return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     }
 
     private static List<TestRef> concat(TestRef first, List<TestRef> rest) {
@@ -299,13 +307,36 @@ final class Records {
       return all;
     }
 
-    boolean matches(List<String> lowerCaseTerms) {
-      for (String term : lowerCaseTerms) {
+    /** Whether the mail has all the terms, each in the {@link #searchForm search form}. */
+    boolean matches(List<String> terms) {
+      for (String term : terms) {
         if (!searchText.contains(term)) {
           return false;
         }
       }
       return true;
+    }
+
+    /** Whether a known test sent the mail. */
+    boolean isTestMail() {
+      return PHASE_TEST.equals(phase) && test.uniqueId() != null;
+    }
+
+    /** Whether a known test class sent the mail outside its tests. */
+    boolean isOutsideTestMail() {
+      return PHASE_OUTSIDE_TEST.equals(phase) && test.uniqueId() != null;
+    }
+
+    boolean isAmbiguous() {
+      return PHASE_AMBIGUOUS.equals(phase);
+    }
+
+    /**
+     * When the mail was captured, which puts mails in order, or when the run started if that is not
+     * recorded.
+     */
+    Instant capturedAtOrStartOf(Run run) {
+      return capturedAt != null ? capturedAt.instant() : run.startedAt().instant();
     }
 
     String id() {
@@ -339,6 +370,10 @@ final class Records {
     MailSummary summary() {
       return summary;
     }
+
+    String fileVersion() {
+      return fileVersion;
+    }
   }
 
   static final class TestRef {
@@ -347,6 +382,9 @@ final class Records {
     private final String testMethod;
     private final String displayName;
     private final String uniqueId;
+    // Only for a candidate of an ambiguous mail, which can also be a class or no class that
+    // took the mail outside tests: one of the phases of MailRecord. Null otherwise.
+    private final String phase;
 
     TestRef(
         String testClass,
@@ -354,11 +392,22 @@ final class Records {
         String testMethod,
         String displayName,
         String uniqueId) {
+      this(testClass, classDisplayName, testMethod, displayName, uniqueId, null);
+    }
+
+    TestRef(
+        String testClass,
+        String classDisplayName,
+        String testMethod,
+        String displayName,
+        String uniqueId,
+        String phase) {
       this.testClass = testClass;
       this.classDisplayName = classDisplayName;
       this.testMethod = testMethod;
       this.displayName = displayName;
       this.uniqueId = uniqueId;
+      this.phase = phase;
     }
 
     String testClass() {
@@ -379,6 +428,10 @@ final class Records {
 
     String uniqueId() {
       return uniqueId;
+    }
+
+    String phase() {
+      return phase;
     }
   }
 

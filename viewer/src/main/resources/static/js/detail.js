@@ -1,14 +1,18 @@
 // The detail pane: the selected mail, or else the selected test or class.
-import { ApiError, MESSAGE_GONE, UnreachableError, api, download } from "./api.js";
-import { h, replace, sandboxedFrame } from "./dom.js";
+import { MESSAGE_GONE, UnreachableError, api, download } from "./api.js";
+import { diffTab } from "./difftab.js";
+import { emptyDetail, h, replace, sandboxedFrame } from "./dom.js";
 import {
   className,
+  countText,
   formatBytes,
   formatDateTime,
   formatRecipients,
-  isFailure,
+  formatRunStart,
+  isFailureOrAborted,
   qualifiedTestName,
   resultMarker,
+  senderName,
   testName,
   toErrorMessage,
 } from "./format.js";
@@ -20,11 +24,17 @@ export const TABS = [
   ["headers", "Headers"],
   ["raw", "Raw"],
   ["links", "Links"],
+  ["diff", "Diff"],
 ];
 
 const COPIED_MESSAGE_MS = 2000;
 
+// The timers that clear the message of each Copy button.
+const statusTimers = new WeakMap();
+
 const PANEL_ID = "detail-panel";
+
+const PREVIEW_SIZE_LABEL_ID = "preview-size-label";
 
 const PREVIEW_MODES = [
   ["desktop", "Desktop", "100%"],
@@ -32,10 +42,13 @@ const PREVIEW_MODES = [
   ["mobile", "Mobile", "390px"],
 ];
 
+// A control that is drawn again keeps the focus, such as a test of a class whose records changed or
+// a button of a mail whose file was replaced.
 export function renderDetail(container, detail, view, handlers) {
   const tabFocused = container.querySelector('[role="tab"]:focus') != null;
+  const focused = focusedKey(container);
   switch (detail.status) {
-    case "none":
+    case "none": {
       if (view.searched != null) {
         replace(container, noRecordsView(view.searched));
       } else {
@@ -43,37 +56,117 @@ export function renderDetail(container, detail, view, handlers) {
           container,
           view.node != null
             ? nodeView(view.node, handlers)
-            : empty("Select a message", "Choose a message to see its content, headers and attachments."),
+            : emptyDetail(
+                "Select a message",
+                "Choose a message to see its content, headers and attachments.",
+              ),
         );
       }
+      focusKey(container, focused);
       return;
+    }
     case "loading":
-      replace(container, empty("Loading\u2026"));
+      replace(container, emptyDetail("Loading\u2026"));
       return;
     case "gone":
       replace(
         container,
-        empty(
+        emptyDetail(
           MESSAGE_GONE,
-          "Its records were deleted, for example when old runs were cleaned up or the build was cleaned. Choose another message.",
+          "Its records were deleted, for example when old runs were cleaned up or the build was" +
+            " cleaned. Choose another message.",
         ),
       );
       return;
     case "error":
-      replace(container, empty("This message could not be loaded.", detail.error));
+      replace(container, emptyDetail("This message could not be loaded.", detail.error));
       return;
     default:
       replace(container, messageView(container, detail.message, view, handlers));
       // The tabs are redrawn, so the focus moves to the new one.
       if (tabFocused) {
         container.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+      } else {
+        focusKey(container, focused);
       }
   }
 }
 
-// Redraws only the information about the mail, keeping its body, tab and scroll positions.
+// Redraws only what changed in the information about the mail and in its tabs, keeping its body,
+// the scroll positions and the focus. The buttons, More details and the status of a download are
+// never replaced, so that a download that has not finished can still tell that it failed.
 export function renderDetailMeta(container, message, view, handlers) {
-  container.querySelector(".detail-info")?.replaceWith(info(container, message, view, handlers));
+  const shown = container.querySelector(".detail-info");
+  if (shown != null) {
+    const next = info(container, message, view, handlers);
+    for (const part of [".detail-heading", ".detail-meta"]) {
+      replaceIfChanged(shown.querySelector(part), next.querySelector(part));
+    }
+    const shownFailure = shown.querySelector(".detail-failure");
+    const nextFailure = next.querySelector(".detail-failure");
+    if (nextFailure == null) {
+      shownFailure?.remove();
+    } else if (shownFailure == null) {
+      shown.querySelector(".detail-more")?.before(nextFailure);
+    } else {
+      replaceIfChanged(shownFailure, nextFailure);
+    }
+  }
+  const shownTabs = container.querySelector(".detail-tabs");
+  if (shownTabs != null) {
+    const tabFocused = shownTabs.querySelector('[role="tab"]:focus') != null;
+    // A tab whose content changed is drawn again, so the focus moves to the new one.
+    if (replaceIfChanged(shownTabs, tabs(message, view, handlers)) && tabFocused) {
+      container.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+    }
+  }
+}
+
+// Replacing an element loses the focus in it, so it is replaced only if the new one differs.
+// Returns whether it was replaced.
+function replaceIfChanged(shown, next) {
+  if (shown == null || shown.isEqualNode(next)) {
+    return false;
+  }
+  shown.replaceWith(next);
+  return true;
+}
+
+// Redraws only the Diff tab, keeping the focus on the control, section or line that had it, and the
+// scroll position if the same mail is compared. Returns false if the tab is not shown.
+export function renderDiffTab(container, message, view, handlers) {
+  const shown = container.querySelector(".diff-tab");
+  if (shown == null) {
+    return false;
+  }
+  const focused = focusedKey(shown);
+  const scrollTop = shown.querySelector(".diff-scroll")?.scrollTop ?? 0;
+  const next = diffTab(message, view.diff, view.ignoreVolatile, handlers);
+  const sameMessage = next.dataset.other === shown.dataset.other;
+  shown.replaceWith(next);
+  const scroll = next.querySelector(".diff-scroll");
+  if (scroll != null && sameMessage) {
+    scroll.scrollTop = scrollTop;
+  }
+  focusKey(next, focused);
+  return true;
+}
+
+// The data-focus of the element in the container that has the focus, which names it across
+// redraws.
+function focusedKey(container) {
+  return container.contains(document.activeElement)
+    ? (document.activeElement.dataset.focus ?? null)
+    : null;
+}
+
+// Gives the focus to the element in the container that has the data-focus, if there is one.
+function focusKey(container, key) {
+  if (key != null) {
+    [...container.querySelectorAll("[data-focus]")]
+      .find((element) => element.dataset.focus === key)
+      ?.focus({ preventScroll: true });
+  }
 }
 
 // The chosen tab if the mail has content for it, or else a body that the mail has.
@@ -100,6 +193,8 @@ function hasContent(message, tab) {
       return message.textBody != null;
     case "links":
       return message.links.length > 0;
+    case "diff":
+      return message.comparableRunCount > 0;
     default:
       return true;
   }
@@ -134,7 +229,7 @@ function info(container, message, view, handlers) {
       open: view.moreDetails,
       onToggle: () => handlers.onMoreDetails(more.open),
     },
-    h("summary", { text: "More details" }),
+    h("summary", { text: "More details", dataset: { focus: "more-details" } }),
     meta(message),
   );
   return h(
@@ -155,7 +250,10 @@ function info(container, message, view, handlers) {
           "p",
           { className: "detail-summary" },
           testSummary(message),
-          h("span", { className: "detail-date", text: formatDateTime(message.sentAt ?? message.capturedAt) }),
+          h("span", {
+            className: "detail-date",
+            text: formatDateTime(message.sentAt ?? message.capturedAt),
+          }),
         ),
       ),
       h(
@@ -168,12 +266,13 @@ function info(container, message, view, handlers) {
             ? h("button", {
                 type: "button",
                 className: "button button-secondary button-small",
-                text: attachments === 1 ? "1 attachment" : `${attachments} attachments`,
+                text: countText(attachments, "attachment"),
                 title: "Show the attachments",
+                dataset: { focus: "attachments" },
                 onClick: () => showAttachments(container, message, view, handlers),
               })
             : null,
-          downloadButton("Download .eml", message.rawUrl, "message.eml", status),
+          downloadButton("Download .eml", message.rawUrl, "message.eml", status, "download-eml"),
         ),
         status,
       ),
@@ -184,31 +283,29 @@ function info(container, message, view, handlers) {
 }
 
 function testSummary(message) {
-  switch (message.phase) {
-    case "test": {
-      const result = resultMarker(message.testResult);
-      return h(
-        "span",
-        { className: "detail-test" },
-        h("span", {
-          className: `marker ${result.className}`,
-          title: message.testResult == null ? "The test has not finished, or its result was not recorded." : null,
-          text: result.label,
-        }),
-        qualifiedTestName(message),
-      );
-    }
-    case "outsideTest":
-      return h("span", { className: "detail-test", text: `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}` });
-    case "ambiguous":
-      return h("span", { className: "detail-test", text: "(Ambiguous)" });
-    default:
-      return h("span", { className: "detail-test", text: "(Outside test classes)" });
+  if (message.phase !== "test") {
+    return h("span", { className: "detail-test", text: senderName(message) });
   }
+  return h(
+    "span",
+    { className: "detail-test" },
+    resultMarkerElement(message.testResult),
+    senderName(message),
+  );
+}
+
+// The marker of the result of a test, whose title tells why a test can have no result.
+function resultMarkerElement(result) {
+  const marker = resultMarker(result);
+  return h("span", {
+    className: `marker ${marker.className}`,
+    title: result == null ? "The test has not finished, or its result was not recorded." : null,
+    text: marker.label,
+  });
 }
 
 function failure(result, error) {
-  if (!isFailure(result) && result !== "aborted") {
+  if (!isFailureOrAborted(result)) {
     return null;
   }
   const title =
@@ -241,23 +338,13 @@ function failureBox(title, kind, error) {
 function nodeView(node, handlers) {
   if (node.kind === "test") {
     const test = node.test;
-    const result = resultMarker(test.result);
     return nodeArticle(
       "Test",
       qualifiedTestName(test),
       `${test.testClass ?? ""}#${test.testMethod ?? ""}`,
-      [
-        h("span", {
-          className: `marker ${result.className}`,
-          title: test.result == null ? "The test has not finished, or its result was not recorded." : null,
-          text: result.label,
-        }),
-        runText(test.run, test.fromEarlierRun),
-      ],
+      [resultMarkerElement(test.result), runText(test.run, test.fromEarlierRun)],
       [failure(test.result, test.error)],
-      test.mailCount === 0
-        ? "This test sent no messages."
-        : `This test sent ${messages(test.mailCount)}. Choose one in the list to see it.`,
+      sentMessages("test", test.mailCount),
     );
   }
   const testClass = node.testClass;
@@ -266,7 +353,7 @@ function nodeView(node, handlers) {
     className(testClass.testClass, testClass.classDisplayName),
     testClass.testClass ?? "",
     [
-      testClass.tests.length === 1 ? "1 test" : `${testClass.tests.length} tests`,
+      countText(testClass.tests.length, "test"),
       testClass.failureCount > 0
         ? h("span", { className: "marker failed", text: `${testClass.failureCount} failed` })
         : null,
@@ -274,19 +361,17 @@ function nodeView(node, handlers) {
     ],
     [
       testClass.setupFailure != null ? classFailureBox("setup", testClass.setupFailure) : null,
-      testClass.teardownFailure != null ? classFailureBox("teardown", testClass.teardownFailure) : null,
+      testClass.teardownFailure != null
+        ? classFailureBox("teardown", testClass.teardownFailure)
+        : null,
       testsNotPassed(testClass, handlers),
     ],
-    testClass.mailCount === 0
-      ? "This class sent no messages."
-      : `This class sent ${messages(testClass.mailCount)}. Choose one in the list to see it.`,
+    sentMessages("class", testClass.mailCount),
   );
 }
 
 function testsNotPassed(testClass, handlers) {
-  const tests = testClass.tests.filter(
-    (test) => isFailure(test.result) || test.result === "aborted",
-  );
+  const tests = testClass.tests.filter((test) => isFailureOrAborted(test.result));
   if (tests.length === 0) {
     return null;
   }
@@ -298,7 +383,6 @@ function testsNotPassed(testClass, handlers) {
       "ul",
       null,
       tests.map((test) => {
-        const result = resultMarker(test.result);
         const firstLine = test.result === "classSetupFailed" ? null : errorSummary(test.error);
         return h(
           "li",
@@ -309,9 +393,10 @@ function testsNotPassed(testClass, handlers) {
               type: "button",
               className: "node-test",
               title: `Show ${testName(test)}`,
+              dataset: { focus: `test:${test.uniqueId}` },
               onClick: () => handlers.onSelectTest(test.uniqueId),
             },
-            h("span", { className: `marker ${result.className}`, text: result.label }),
+            resultMarkerElement(test.result),
             h("span", { className: "node-test-name", text: testName(test) }),
             firstLine ? h("span", { className: "node-test-error", text: firstLine }) : null,
           ),
@@ -355,16 +440,19 @@ function nodeArticle(label, title, note, summary, failures, mails) {
   );
 }
 
+// What a test or a class sent, said under its details.
+function sentMessages(sender, count) {
+  return count === 0
+    ? `This ${sender} sent no messages.`
+    : `This ${sender} sent ${countText(count, "message")}. Choose one in the list to see it.`;
+}
+
 function runText(run, fromEarlierRun) {
   const startedAt = formatDateTime(run?.startedAt);
   return h("span", {
     className: "detail-date",
     text: fromEarlierRun ? `From an earlier run (${startedAt})` : `Run started ${startedAt}`,
   });
-}
-
-function messages(count) {
-  return count === 1 ? "1 message" : `${count} messages`;
 }
 
 function showAttachments(container, message, view, handlers) {
@@ -380,12 +468,7 @@ function meta(message) {
   const items = [
     item("Sent by test", sentBy(message), "test", true),
     message.phase === "ambiguous"
-      ? item(
-          "Possible tests",
-          message.candidates.map(qualifiedTestName).join(", "),
-          "test",
-          true,
-        )
+      ? item("Possible senders", message.candidates.map(senderName).join(", "), "test", true)
       : null,
     item("From", message.from ?? "(unknown)"),
     item("To", formatRecipients(message.to)),
@@ -396,10 +479,7 @@ function meta(message) {
     item("Date", formatDateTime(message.sentAt)),
     item("Captured", formatDateTime(message.capturedAt)),
     item("Module", message.module.name),
-    item(
-      "Run",
-      `${formatDateTime(message.run.startedAt)}${message.run.finished ? "" : " (not finished)"}`,
-    ),
+    item("Run", formatRunStart(message.run)),
   ];
   return h("dl", { className: "detail-meta" }, items);
 }
@@ -417,7 +497,7 @@ function sentBy(message) {
   switch (message.phase) {
     case "test":
       return [
-        qualifiedTestName(message),
+        senderName(message),
         h("small", {
           className: "detail-meta-note",
           text: `${message.testClass ?? ""}#${message.testMethod ?? ""}`,
@@ -425,13 +505,11 @@ function sentBy(message) {
       ];
     case "outsideTest":
       return [
-        `(Outside tests) \u00b7 ${className(message.testClass, message.classDisplayName)}`,
+        senderName(message),
         h("small", { className: "detail-meta-note", text: message.testClass ?? "" }),
       ];
-    case "ambiguous":
-      return "(Ambiguous)";
     default:
-      return "(Outside test classes)";
+      return senderName(message);
   }
 }
 
@@ -449,7 +527,12 @@ function tabs(message, view, handlers) {
       role: "tablist",
       "aria-label": "Message views",
       onKeydown: (event) => {
-        const moves = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: keys.length - 1 };
+        const moves = {
+          ArrowRight: index + 1,
+          ArrowLeft: index - 1,
+          Home: 0,
+          End: keys.length - 1,
+        };
         if (event.altKey || event.ctrlKey || event.metaKey || !(event.key in moves)) {
           return;
         }
@@ -459,7 +542,11 @@ function tabs(message, view, handlers) {
     },
     TABS.map(([tab, label]) => {
       const active = tab === view.tab;
-      const classes = ["detail-tab", active ? "active" : null, hasContent(message, tab) ? null : "no-content"];
+      const classes = [
+        "detail-tab",
+        active ? "active" : null,
+        hasContent(message, tab) ? null : "no-content",
+      ];
       return h(
         "button",
         {
@@ -470,12 +557,16 @@ function tabs(message, view, handlers) {
           "aria-selected": String(active),
           "aria-controls": PANEL_ID,
           tabindex: active ? "0" : "-1",
-          title: hasContent(message, tab) ? null : "This message has nothing to show here.",
+          title: hasContent(message, tab)
+            ? null
+            : tab === "diff"
+              ? "No other run has messages to compare this one with."
+              : "This message has nothing to show here.",
           onClick: () => handlers.onTab(tab),
         },
         label,
-        tab === "links" && message.links.length > 0
-          ? h("span", { className: "tab-count", text: message.links.length })
+        tab === "links" && message.linkCount > 0
+          ? h("span", { className: "tab-count", text: message.linkCount })
           : null,
       );
     }),
@@ -487,14 +578,18 @@ function tabBody(message, view, handlers) {
     case "htmlSource":
       return message.htmlSource != null
         ? h("pre", { className: "source-view", text: message.htmlSource })
-        : empty("No HTML body", "This message does not contain an HTML body.");
+        : emptyDetail("No HTML body", "This message does not contain an HTML body.");
     case "text":
       return h(
         "div",
         { className: "body-with-attachments" },
         message.textBody != null
-          ? h("pre", { className: "text-preview body-content" }, linkedText(message.textBody, message.links))
-          : empty("No text body", "This message does not contain a text body."),
+          ? h(
+              "pre",
+              { className: "text-preview body-content" },
+              linkedText(message.textBody, message.textLinks),
+            )
+          : emptyDetail("No text body", "This message does not contain a text body."),
         attachmentsPanel(message),
       );
     case "headers":
@@ -503,13 +598,15 @@ function tabBody(message, view, handlers) {
       return raw(message);
     case "links":
       return linksView(message);
+    case "diff":
+      return diffTab(message, view.diff, view.ignoreVolatile, handlers);
     default:
       return h(
         "div",
         { className: "body-with-attachments" },
         message.htmlBody != null
           ? htmlPreview(message, view, handlers)
-          : empty("No HTML body", "This message does not contain an HTML body."),
+          : emptyDetail("No HTML body", "This message does not contain an HTML body."),
         attachmentsPanel(message),
       );
   }
@@ -525,16 +622,20 @@ function htmlPreview(message, view, handlers) {
       {
         type: "button",
         className:
-          mode === view.previewMode ? "html-preview-mode-button active" : "html-preview-mode-button",
+          mode === view.previewMode
+            ? "html-preview-mode-button active"
+            : "html-preview-mode-button",
         "aria-pressed": String(mode === view.previewMode),
-        dataset: { mode },
+        dataset: { mode, focus: `preview-size:${mode}` },
         onClick: () => {
           // Only the size changes, so the frame is kept.
           viewport.className = `html-preview-viewport ${mode}`;
           shell.className = `html-preview-frame-shell ${mode}`;
           for (const button of buttons) {
             const active = button.dataset.mode === mode;
-            button.className = active ? "html-preview-mode-button active" : "html-preview-mode-button";
+            button.className = active
+              ? "html-preview-mode-button active"
+              : "html-preview-mode-button";
             button.setAttribute("aria-pressed", String(active));
           }
           handlers.onPreviewMode(mode);
@@ -551,8 +652,20 @@ function htmlPreview(message, view, handlers) {
     h(
       "div",
       { className: "html-preview-toolbar" },
-      h("span", { className: "html-preview-toolbar-label", text: "Preview size" }),
-      h("div", { className: "html-preview-mode-buttons", role: "group" }, buttons),
+      h("span", {
+        className: "html-preview-toolbar-label",
+        id: PREVIEW_SIZE_LABEL_ID,
+        text: "Preview size",
+      }),
+      h(
+        "div",
+        {
+          className: "html-preview-mode-buttons",
+          role: "group",
+          "aria-labelledby": PREVIEW_SIZE_LABEL_ID,
+        },
+        buttons,
+      ),
     ),
     viewport,
   );
@@ -574,7 +687,10 @@ function cidStatus(cidImages) {
           "span",
           null,
           "Missing inline images: ",
-          missing.map((contentId, index) => [index > 0 ? ", " : null, h("code", { text: contentId })]),
+          missing.map((contentId, index) => [
+            index > 0 ? ", " : null,
+            h("code", { text: contentId }),
+          ]),
         )
       : null,
     notShown.length > 0
@@ -616,7 +732,7 @@ function attachmentsPanel(message) {
     h(
       "div",
       { className: "attachments-panel-header" },
-      h("h3", { tabindex: "-1", text: "Attachments" }),
+      h("h3", { tabindex: "-1", text: "Attachments", dataset: { focus: "attachments-heading" } }),
       h("span", { className: "count", text: attachments.length }),
     ),
     h(
@@ -672,7 +788,15 @@ function attachmentItem(attachment) {
     h(
       "div",
       { className: "attachment-actions" },
-      attachment.downloadUrl != null ? downloadButton("Download", attachment.downloadUrl, name, status) : null,
+      attachment.downloadUrl != null
+        ? downloadButton(
+            "Download",
+            attachment.downloadUrl,
+            name,
+            status,
+            `download:${attachment.id}`,
+          )
+        : null,
       status,
     ),
     attachment.previewAvailable ? preview(attachment, attachment.previewKind) : null,
@@ -687,7 +811,12 @@ function mediaType(contentType) {
 
 function preview(attachment, kind) {
   const content = h("div");
-  const details = h("details", { className: "attachment-preview" }, h("summary", { text: "Preview" }), content);
+  const details = h(
+    "details",
+    { className: "attachment-preview" },
+    h("summary", { text: "Preview", dataset: { focus: `preview:${attachment.id}` } }),
+    content,
+  );
   let loaded = false;
   details.addEventListener("toggle", async () => {
     if (!details.open || loaded) {
@@ -706,7 +835,13 @@ function preview(attachment, kind) {
             alt: attachment.fileName ?? "",
             onError: () => {
               loaded = false;
-              replace(content, note("The image could not be loaded. Close and open the preview to try again.", true));
+              replace(
+                content,
+                note(
+                  "The image could not be loaded. Close and open the preview to try again.",
+                  true,
+                ),
+              );
             },
           }),
         ),
@@ -725,13 +860,18 @@ function preview(attachment, kind) {
   return details;
 }
 
-function downloadButton(label, url, fallbackName, status) {
+function downloadButton(label, url, fallbackName, status, key) {
   const button = h("button", {
     type: "button",
     className: "button button-secondary button-small",
     text: label,
+    dataset: { focus: key },
     onClick: async () => {
-      button.setAttribute("disabled", "");
+      // aria-disabled, as a button that becomes disabled loses the focus.
+      if (button.getAttribute("aria-disabled") === "true") {
+        return;
+      }
+      button.setAttribute("aria-disabled", "true");
       status.textContent = "";
       status.className = "action-status";
       try {
@@ -740,7 +880,7 @@ function downloadButton(label, url, fallbackName, status) {
         status.textContent = failureMessage(error);
         status.className = "action-status error";
       } finally {
-        button.removeAttribute("disabled");
+        button.removeAttribute("aria-disabled");
       }
     },
   });
@@ -748,31 +888,27 @@ function downloadButton(label, url, fallbackName, status) {
 }
 
 // The server finds the addresses (MailLinks), so that the text and the Links tab show the same
-// links.
-function linkedText(text, links) {
-  const urls = links
-    .filter((link) => link.inText)
-    .map((link) => link.url)
-    // Longer first, so that an address that is a prefix of another one does not replace it.
-    .sort((a, b) => b.length - a.length);
-  const ranges = [];
-  for (const url of urls) {
-    for (let index = text.indexOf(url); index >= 0; index = text.indexOf(url, index + url.length)) {
-      const end = index + url.length;
-      if (!ranges.some(([start, stop]) => index < stop && end > start)) {
-        ranges.push([index, end]);
-      }
-    }
-  }
+// links. It gives the start and end of each one in the text, in order, also of those that the
+// Links tab leaves out after its limit.
+function linkedText(text, ranges) {
   if (ranges.length === 0) {
     return text;
   }
-  ranges.sort((a, b) => a[0] - b[0]);
   const parts = [];
   let position = 0;
-  for (const [start, end] of ranges) {
+  // The links are told apart by their order, as their addresses may change with each run.
+  for (const [index, [start, end]] of ranges.entries()) {
     const url = text.slice(start, end);
-    parts.push(text.slice(position, start), h("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: url }));
+    parts.push(
+      text.slice(position, start),
+      h("a", {
+        href: url,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        text: url,
+        dataset: { focus: `text-link:${index}` },
+      }),
+    );
     position = end;
   }
   parts.push(text.slice(position));
@@ -781,12 +917,25 @@ function linkedText(text, links) {
 
 function linksView(message) {
   if (message.links.length === 0) {
-    return empty("No links", "This message does not contain links.");
+    return emptyDetail("No links", "This message does not contain links.");
   }
-  return h("div", { className: "links-tab" }, h("ul", { className: "link-list" }, message.links.map(linkItem)));
+  return h(
+    "div",
+    { className: "links-tab" },
+    // The server lists only the first links (MailLinks.MAX_LINKS).
+    message.links.length < message.linkCount
+      ? h("p", {
+          className: "links-note",
+          role: "note",
+          text: `Showing the first ${message.links.length} of ${message.linkCount} links.`,
+        })
+      : null,
+    h("ul", { className: "link-list" }, message.links.map(linkItem)),
+  );
 }
 
-function linkItem(link) {
+// The links are told apart by their order, as their addresses may change with each run.
+function linkItem(link, index) {
   const status = h("span", { className: "action-status", role: "status" });
   return h(
     "li",
@@ -810,6 +959,7 @@ function linkItem(link) {
         type: "button",
         className: "button button-secondary button-small",
         text: "Copy",
+        dataset: { focus: `copy:${index}` },
         onClick: () => copy(link.url, status),
       }),
       // The server lists only links that can be opened (HtmlMailSanitizer.isOpenableLink).
@@ -819,6 +969,7 @@ function linkItem(link) {
         target: "_blank",
         rel: "noopener noreferrer",
         text: "Open",
+        dataset: { focus: `open:${index}` },
       }),
       status,
     ),
@@ -832,17 +983,25 @@ async function copy(text, status) {
     copied = true;
   } catch {
     // The clipboard API needs a secure context, which the viewer is not when opened by a host name.
+    // Selecting the text moves the focus to the field, so it goes back to where it was.
+    const focused = document.activeElement;
     const field = h("textarea", { className: "copy-field", readonly: true });
     field.value = text;
     document.body.appendChild(field);
     field.select();
     copied = document.execCommand("copy");
     field.remove();
+    focused?.focus({ preventScroll: true });
   }
   status.textContent = copied ? "Copied" : "Could not copy. Select the address to copy it.";
-  setTimeout(() => {
-    status.textContent = "";
-  }, COPIED_MESSAGE_MS);
+  // The message of an earlier copy would otherwise clear this one early.
+  clearTimeout(statusTimers.get(status));
+  statusTimers.set(
+    status,
+    setTimeout(() => {
+      status.textContent = "";
+    }, COPIED_MESSAGE_MS),
+  );
 }
 
 function headers(message) {
@@ -872,8 +1031,12 @@ function raw(message) {
       ? h(
           "details",
           { className: "source-metadata" },
-          h("summary", { text: "MIME structure" }),
-          h("div", { className: "source-part-tree-body" }, h("ul", { className: "mime-tree" }, mimePart(message.partTree))),
+          h("summary", { text: "MIME structure", dataset: { focus: "mime-structure" } }),
+          h(
+            "div",
+            { className: "source-part-tree-body" },
+            h("ul", { className: "mime-tree" }, mimePart(message.partTree)),
+          ),
         )
       : null,
     h("pre", { className: "source-view", text: message.source }),
@@ -898,16 +1061,9 @@ function mimePart(part) {
       h("span", { className: "mime-tree-kind", text: part.mediaType }),
       details.map((value) => h("span", { className: "mime-tree-meta", text: value })),
     ),
-    part.children.length > 0 ? h("ul", { className: "mime-tree" }, part.children.map(mimePart)) : null,
-  );
-}
-
-function empty(title, description) {
-  return h(
-    "div",
-    { className: "empty-detail" },
-    h("h3", { text: title }),
-    description != null ? h("p", { text: description }) : null,
+    part.children.length > 0
+      ? h("ul", { className: "mime-tree" }, part.children.map(mimePart))
+      : null,
   );
 }
 
@@ -943,14 +1099,15 @@ function noRecordsView(searched) {
 }
 
 function note(text, error) {
-  return h("p", { className: error ? "attachment-preview-note error" : "attachment-preview-note", text });
+  return h("p", {
+    className: error ? "attachment-preview-note error" : "attachment-preview-note",
+    text,
+  });
 }
 
-// Downloads and previews are not retried automatically, unlike the list and the detail.
+// Downloads and previews are not retried automatically, unlike the list and the detail. For a 404,
+// the viewer tells whether the mail or only the attachment is gone.
 function failureMessage(error) {
-  if (error instanceof ApiError && error.status === 404) {
-    return MESSAGE_GONE;
-  }
   if (error instanceof UnreachableError) {
     return "The viewer cannot be reached. It may have stopped. Try again once it is running.";
   }

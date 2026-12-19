@@ -9,17 +9,57 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.TestInstances;
 
 /**
  * Finds GreenMail instances in the fields of a test class, its superclasses, its enclosing classes
  * and the outer test classes that JUnit runs it in: fields whose declared type implements {@link
- * GreenMailOperations}.
+ * GreenMailOperations}. Also keeps the instances registered with {@link
+ * GreenMailTestViewerExtension#watch}.
  */
 final class GreenMailFinder {
 
+  // Compared by identity, as GreenMail does not override equals.
+  private static final Set<GreenMailOperations> WATCHED =
+      Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
   private GreenMailFinder() {}
+
+  static void watch(GreenMailOperations greenMail) {
+    WATCHED.add(greenMail);
+  }
+
+  static void unwatchAll() {
+    WATCHED.clear();
+  }
+
+  static boolean isWatching() {
+    return !WATCHED.isEmpty();
+  }
+
+  /** The given instances, followed by the registered instances that are not among them. */
+  static List<GreenMailOperations> withWatched(List<GreenMailOperations> found) {
+    List<GreenMailOperations> all = new ArrayList<>(found);
+    synchronized (WATCHED) {
+      for (GreenMailOperations watched : WATCHED) {
+        if (!containsInstance(all, watched)) {
+          all.add(watched);
+        }
+      }
+    }
+    return all;
+  }
+
+  private static boolean containsInstance(List<GreenMailOperations> list, Object instance) {
+    for (Object element : list) {
+      if (element == instance) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   static List<FoundGreenMail> findInFields(ExtensionContext context) {
     Finder finder = new Finder();

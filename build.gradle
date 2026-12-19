@@ -23,7 +23,7 @@ subprojects {
   apply plugin: 'com.diffplug.spotless'
 
   group = 'io.github.yukio0'
-  version = '0.1.1'
+  version = '0.2.0'
 
   // Published modules stay on Java 11, as GreenMail 2.1 does. A module can raise it.
   ext.javaRelease = 11
@@ -76,8 +76,8 @@ subprojects {
       // The token comes from mavenCentralUsername and mavenCentralPassword, outside the repository.
       publishToMavenCentral()
       // Signs all files when a key is given in signingInMemoryKey and signingInMemoryKeyPassword,
-      // outside the repository. Builds without a key publish unsigned files to the local repositories;
-      // the Central Portal rejects unsigned ones.
+      // outside the repository. Builds without a key publish unsigned files to the local
+      // repositories; the Central Portal rejects unsigned ones.
       if (providers.gradleProperty('signingInMemoryKey').isPresent()) {
         signAllPublications()
       }

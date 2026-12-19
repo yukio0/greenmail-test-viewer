@@ -45,8 +45,10 @@ final class ActiveTests {
 
   /**
    * The owner of the mails just collected from a GreenMail instance: the intended owner, unless
-   * other tests are using the same instance at the same time. A {@code @TestFactory} method does
-   * not count as another test for its own dynamic tests.
+   * other tests are using the same instance at the same time. Then the mails are ambiguous, and the
+   * intended owner is the first of their candidates, also when it is a class or no class, such as
+   * for mails collected after {@code @AfterAll}. A {@code @TestFactory} method does not count as
+   * another test for its own dynamic tests.
    */
   synchronized MailOwner ownerOf(
       GreenMailOperations greenMail, MailOwner intended, String intendedKey) {
@@ -55,9 +57,7 @@ final class ActiveTests {
       return intended;
     }
     List<MailOwner> candidates = new ArrayList<>();
-    if (intended.phase() == MailOwner.Phase.TEST) {
-      candidates.add(intended);
-    }
+    candidates.add(intended);
     for (Map.Entry<String, MailOwner> test : running.entrySet()) {
       String key = test.getKey();
       boolean enclosesIntended = intendedKey != null && intendedKey.startsWith(key + "/");
@@ -65,7 +65,7 @@ final class ActiveTests {
         candidates.add(test.getValue());
       }
     }
-    if (candidates.size() == 1 && intended.phase() == MailOwner.Phase.TEST) {
+    if (candidates.size() == 1) {
       return intended;
     }
     return MailOwner.ambiguous(candidates);

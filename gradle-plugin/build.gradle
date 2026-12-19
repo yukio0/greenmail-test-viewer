@@ -30,8 +30,8 @@ gradlePlugin {
       id = 'io.github.yukio0.greenmail-test-viewer'
       implementationClass = 'io.github.yukio0.greenmailtestviewer.gradle.GreenMailTestViewerPlugin'
       displayName = 'GreenMail Test Viewer'
-      description = 'Adds the greenmailTestViewer task, which starts GreenMail Test Viewer to show ' +
-          'the emails that the JUnit tests of the build sent to GreenMail.'
+      description = 'Adds the greenmailTestViewer task, which starts GreenMail Test Viewer to ' +
+          'show the emails that the JUnit tests of the build sent to GreenMail.'
       tags = ['greenmail', 'junit', 'testing', 'email']
       // The tests run the task with these features on the oldest and the current Gradle.
       compatibility {

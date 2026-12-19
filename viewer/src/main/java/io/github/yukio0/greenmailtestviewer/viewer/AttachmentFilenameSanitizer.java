@@ -1,5 +1,7 @@
 package io.github.yukio0.greenmailtestviewer.viewer;
 
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -10,10 +12,18 @@ import java.util.Set;
 final class AttachmentFilenameSanitizer {
 
   private static final int MAX_LENGTH = 120;
-  private static final Set<String> WINDOWS_RESERVED_NAMES =
-      Set.of(
-          "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
-          "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9");
+  private static final Set<String> WINDOWS_RESERVED_NAMES = windowsReservedNames();
+
+  private static Set<String> windowsReservedNames() {
+    // CONIN$ and CONOUT$ are the input and output of the console.
+    Set<String> names = new HashSet<>(List.of("CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"));
+    // Windows also reads the superscript digits of ISO 8859-1 as digits in these names.
+    for (char digit : "123456789\u00b9\u00b2\u00b3".toCharArray()) {
+      names.add("COM" + digit);
+      names.add("LPT" + digit);
+    }
+    return Set.copyOf(names);
+  }
 
   String sanitize(String fileName, String attachmentId) {
     String fallback = "attachment-" + (attachmentId.isBlank() ? "file" : attachmentId);

@@ -4,7 +4,8 @@ plugins {
   alias(libs.plugins.maven.publish)
 }
 
-description = 'Web viewer for the emails recorded by the greenmail-test-viewer JUnit Jupiter extension.'
+description = 'Web viewer for the emails recorded by the greenmail-test-viewer JUnit Jupiter ' +
+    'extension.'
 
 // The plain jar, for the Gradle plugin. The jar with all dependencies goes to GitHub Releases.
 mavenPublishing {
@@ -53,7 +54,7 @@ application {
 }
 
 dependencies {
-  // The same versions as GreenMail 2.1.15. The viewer reads .eml files and does not need GreenMail.
+  // The same versions as GreenMail 2.1.18. The viewer reads .eml files and does not need GreenMail.
   implementation libs.jakarta.mail.api
   implementation libs.angus.mail
   implementation libs.jakarta.activation.api

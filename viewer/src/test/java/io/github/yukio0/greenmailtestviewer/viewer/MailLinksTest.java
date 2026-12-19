@@ -14,7 +14,7 @@ class MailLinksTest {
   @Test
   void findsTheLinksOfTheHtmlBodyWithTheirText() {
     List<Link> links =
-        MailLinks.find(
+        find(
             "<a href=\"https://example.com/confirm?token=abc\">Confirm   your\n address</a>"
                 + "<a href=\"mailto:help@example.com\">help@example.com</a>"
                 + "<a href=\"https://example.com/logo\"><img alt=\"Example shop\"></a>"
@@ -35,12 +35,24 @@ class MailLinksTest {
   }
 
   @Test
+  void findsTheSvgLinksWithAnXlinkAddress() {
+    String sanitized =
+        new HtmlMailSanitizer()
+            .sanitize(
+                "<svg><a xlink:href=\"https://example.com/chart\"><text>Chart</text></a></svg>");
+
+    assertThat(find(sanitized, null))
+        .extracting(Link::url, Link::text)
+        .containsExactly(tuple("https://example.com/chart", "Chart"));
+  }
+
+  @Test
   void cutsALongTextWithoutHalfACharacter() {
     String fits = "a".repeat(118) + "😀";
     String cut = "a".repeat(119) + "😀b";
 
     List<Link> links =
-        MailLinks.find(
+        find(
             "<a href=\"https://example.com/fits\">"
                 + fits
                 + "</a><a href=\"https://example.com/cut\">"
@@ -58,7 +70,7 @@ class MailLinksTest {
   @Test
   void findsTheAddressesOfTheTextBodyWithoutWhatEndsTheSentence() {
     List<Link> links =
-        MailLinks.find(
+        find(
             null,
             "Confirm at https://example.com/confirm?token=abc.\n"
                 + "(See https://example.com/help), or <https://example.com/faq>.\n"
@@ -79,7 +91,7 @@ class MailLinksTest {
   @Test
   void findsTheAddressesOfTheTextBodyWithASchemeInAnyCase() {
     List<Link> links =
-        MailLinks.find(
+        find(
             null,
             "CONFIRM AT HTTPS://EXAMPLE.COM/CONFIRM\n"
                 + "Help: Https://example.com/help\n"
@@ -94,7 +106,7 @@ class MailLinksTest {
   @Test
   void keepsTheClosingBracketOfAnAddressThatHasTheOpeningOne() {
     List<Link> links =
-        MailLinks.find(
+        find(
             null,
             "Local: http://[::1]\n"
                 + "Server: http://[2001:db8::1].\n"
@@ -113,7 +125,7 @@ class MailLinksTest {
   @Test
   void leavesOutTheClosingCharacterOfTheTextAroundAnAddress() {
     List<Link> links =
-        MailLinks.find(
+        find(
             null,
             "[http://[::1]]\n"
                 + "(Wiki: https://example.com/wiki/Mail_(protocol))\n"
@@ -128,6 +140,20 @@ class MailLinksTest {
   }
 
   @Test
+  void leavesOutASchemeWithoutAnAddressInTheTextBody() {
+    String text =
+        "Addresses start with https://. Old ones with http://, as in (http://).\n"
+            + "Help: https://example.com/help";
+
+    MailLinks.Found found = MailLinks.find(null, text);
+
+    assertThat(found.links()).extracting(Link::url).containsExactly("https://example.com/help");
+    assertThat(found.inText())
+        .extracting(range -> text.substring(range[0], range[1]))
+        .containsExactly("https://example.com/help");
+  }
+
+  @Test
   void findsAnAddressFollowedByManyClosingCharactersQuickly() {
     String text =
         "http://example.com/a"
@@ -136,8 +162,7 @@ class MailLinksTest {
             + "]".repeat(200_000)
             + "\n";
 
-    List<Link> links =
-        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> MailLinks.find(null, text));
+    List<Link> links = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> find(null, text));
 
     assertThat(links).extracting(Link::url).containsExactly("http://example.com/a", "http://[::1]");
   }
@@ -145,7 +170,7 @@ class MailLinksTest {
   @Test
   void findsTheLinksOfAnImageMapWithTheirDescriptions() {
     List<Link> links =
-        MailLinks.find(
+        find(
             "<a href=\"https://example.com/first\">First</a>"
                 + "<img src=\"https://example.com/map.png\" usemap=\"#m\"><map name=\"m\">"
                 + "<area shape=\"rect\" coords=\"0,0,10,10\" href=\"https://example.com/sale\""
@@ -167,7 +192,7 @@ class MailLinksTest {
   @Test
   void listsALinkOfBothBodiesOnce() {
     List<Link> links =
-        MailLinks.find(
+        find(
             "<a href=\"https://example.com/confirm\">Confirm</a>",
             "Confirm: https://example.com/confirm\nOnly in text: https://example.com/text");
 
@@ -179,12 +204,42 @@ class MailLinksTest {
   }
 
   @Test
-  void listsAtMostTheLimit() {
-    StringBuilder text = new StringBuilder();
-    for (int i = 0; i < MailLinks.MAX_LINKS + 10; i++) {
-      text.append("https://example.com/").append(i).append('\n');
-    }
+  void findsWhereEachAddressIsInTheTextBody() {
+    String text =
+        "Confirm at https://example.com/confirm.\n"
+            + "(Again: https://example.com/confirm)\n"
+            + "Wiki: https://example.com/wiki/Mail_(protocol)";
 
-    assertThat(MailLinks.find(null, text.toString())).hasSize(MailLinks.MAX_LINKS);
+    MailLinks.Found found =
+        MailLinks.find("<a href=\"https://example.com/html\">Only in HTML</a>", text);
+
+    assertThat(found.inText())
+        .extracting(range -> text.substring(range[0], range[1]))
+        .containsExactly(
+            "https://example.com/confirm",
+            "https://example.com/confirm",
+            "https://example.com/wiki/Mail_(protocol)");
+  }
+
+  @Test
+  void listsAtMostTheLimitButCountsAllTheLinksAndFindsAllTheAddressesOfTheText() {
+    StringBuilder html = new StringBuilder();
+    for (int i = 0; i < MailLinks.MAX_LINKS; i++) {
+      html.append("<a href=\"https://example.com/html/").append(i).append("\">Link</a>");
+    }
+    String text = "Unsubscribe: https://example.com/unsubscribe";
+
+    MailLinks.Found found = MailLinks.find(html.toString(), text);
+
+    assertThat(found.links()).hasSize(MailLinks.MAX_LINKS);
+    assertThat(found.links()).noneMatch(Link::inText);
+    assertThat(found.count()).isEqualTo(MailLinks.MAX_LINKS + 1);
+    assertThat(found.inText())
+        .extracting(range -> text.substring(range[0], range[1]))
+        .containsExactly("https://example.com/unsubscribe");
+  }
+
+  private static List<Link> find(String sanitizedHtml, String text) {
+    return MailLinks.find(sanitizedHtml, text).links();
   }
 }

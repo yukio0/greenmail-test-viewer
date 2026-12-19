@@ -4,6 +4,11 @@ The notable changes in each version of GreenMail Test Viewer.
 
 ## Unreleased
 
+### Extension
+
+- Supports GreenMail 2.0.x, which uses Jakarta Mail 2.0. Before, only GreenMail 2.1.x was
+  supported.
+
 ## 0.2.0 - 2026-12-19
 
 ### Extension

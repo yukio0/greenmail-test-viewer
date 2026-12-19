@@ -35,7 +35,7 @@ report for emails.
 | | Supported |
 | --- | --- |
 | Java | 11 or later, for the tests, the viewer, and the JVM that runs Gradle with the plugin |
-| GreenMail | 2.1.x (2.1.0 or later) |
+| GreenMail | 2.0.x and 2.1.x |
 | Protocols | Emails that GreenMail receives over SMTP or SMTPS |
 | JUnit | 5.6 or later |
 | Gradle | 8.0 or later, for the Gradle plugin that starts the viewer |

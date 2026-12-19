@@ -55,6 +55,12 @@ def combinations = [
     greenmail: libs.greenmail.oldest, greenmailJunit5: libs.greenmail.junit5.oldest,
     greenmailVersion: libs.versions.greenmail.oldest.get(),
   ],
+  // GreenMail 2.0, which uses Jakarta Mail 2.0 rather than 2.1.
+  testJava11Greenmail20: [
+    java: 11, junitBom: libs.junit.bom,
+    greenmail: libs.greenmail20, greenmailJunit5: libs.greenmail20.junit5,
+    greenmailVersion: libs.versions.greenmail20.get(),
+  ],
   testJava17Junit6: [
     java: 17, junitBom: libs.junit6.bom,
     greenmail: libs.greenmail, greenmailJunit5: libs.greenmail.junit5,

@@ -1,6 +1,6 @@
 description = 'Example tests with GreenMail 2.1.x, which uses Jakarta Mail 2.1. Not published.'
 
-// The Spring sample needs Spring 6, which needs Java 17.
+// Spring, which the Spring sample uses, needs Java 17.
 ext.javaRelease = 17
 
 dependencies {

@@ -38,8 +38,9 @@ import org.junit.jupiter.api.extension.RegisterExtension;
  * differences to show. Each test sends the same kind of email every time, with other names,
  * addresses, amounts and attachments in it, and each one shows another kind of difference.
  *
- * <p>Run it twice or more with {@code ./gradlew :examples:diffExamples}, and compare the emails of
- * the runs. {@code -PdiffSeed=<seed>} sends the same contents as the run that wrote that seed.
+ * <p>Run it twice or more with {@code ./gradlew :examples-greenmail21:diffExamples}, and compare
+ * the emails of the runs. {@code -PdiffSeed=<seed>} sends the same contents as the run that wrote
+ * that seed.
  */
 @GreenMailTestViewer
 @Tag("diff-example")
